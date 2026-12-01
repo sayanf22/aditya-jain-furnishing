@@ -40,7 +40,7 @@ export default async function Home() {
         <Testimonials items={home.testimonials} />
       </Suspense>
       <Suspense fallback={null}>
-        <QuickEnquiry contact={home.contact} categories={home.categories} />
+        <QuickEnquiry contact={home.contact} />
       </Suspense>
     </main>
   );

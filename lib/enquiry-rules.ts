@@ -1,14 +1,46 @@
 // Enquiry form rules, shared by the form (instant feedback in the browser)
 // and the server handler (the real check). No server-only code here.
+// Wording and options: the client's copy document, section 10 "Contact & Enquiry" (24 Nov 2026).
 
-export const CUSTOMER_TYPES = {
-  B2C: "Individual customer",
-  B2B: "Business / interior designer",
-} as const;
-export type CustomerType = keyof typeof CUSTOMER_TYPES;
+/**
+ * "Type of Enquiry". `business` decides two things: the firm-name field opens for it, and the
+ * enquiry is stored as B2B (everything else as B2C), so the dashboard's Home / Business split
+ * and older enquiries keep working.
+ */
+export const ENQUIRY_TYPES = [
+  { key: "homeowner", label: "Homeowner", business: false },
+  { key: "interior-designer", label: "Interior Designer", business: true },
+  { key: "architect", label: "Architect", business: true },
+  { key: "business", label: "Furniture Manufacturer / Business", business: true },
+  { key: "wholesaler", label: "Wholesaler / Bulk Buyer", business: true },
+  { key: "project", label: "Residential / Commercial Project", business: true },
+  { key: "other", label: "Other", business: false },
+] as const;
+export type EnquiryTypeKey = (typeof ENQUIRY_TYPES)[number]["key"];
+
+/** "Interested In": one choice; "Multiple Categories" and "Other" cover the rest. */
+export const INTERESTS = [
+  { key: "upholstery-fabrics", label: "Upholstery Fabrics" },
+  { key: "leatherite", label: "Leatherite" },
+  { key: "curtains", label: "Curtains" },
+  { key: "blackout-dimout", label: "Blackout & Dimout Curtains" },
+  { key: "sheer", label: "Sheer Curtains" },
+  { key: "blinds", label: "Blinds" },
+  { key: "carpets", label: "Carpets" },
+  { key: "mats", label: "Mats" },
+  { key: "wallpapers", label: "Wallpapers" },
+  { key: "cushions", label: "Cushions" },
+  { key: "laces-borders", label: "Laces & Borders" },
+  { key: "multiple", label: "Multiple Categories" },
+  { key: "other", label: "Other" },
+] as const;
+export type InterestKey = (typeof INTERESTS)[number]["key"];
+
+export const enquiryTypeOf = (key: unknown) => ENQUIRY_TYPES.find((t) => t.key === key) ?? null;
+export const interestOf = (key: unknown) => INTERESTS.find((i) => i.key === key) ?? null;
 
 export type EnquiryInput = {
-  customerType: CustomerType;
+  enquiryType: EnquiryTypeKey;
   name: string;
   phone: string;
   company?: string;
@@ -21,7 +53,7 @@ export type EnquiryInput = {
   elapsed?: number;
 };
 
-export type FieldErrors = Partial<Record<"customerType" | "name" | "phone" | "company" | "message", string>>;
+export type FieldErrors = Partial<Record<"enquiryType" | "name" | "phone" | "company" | "interest" | "message", string>>;
 
 export const LIMITS = { name: 80, company: 100, message: 1000, source: 40, body: 8 * 1024 };
 
@@ -36,15 +68,14 @@ export function normalisePhone(raw: string): string | null {
 
 export function validateEnquiry(input: Partial<EnquiryInput>): { errors: FieldErrors; phone: string | null } {
   const errors: FieldErrors = {};
-  if (input.customerType !== "B2C" && input.customerType !== "B2B") {
-    errors.customerType = "Please choose who you are.";
-  }
+  if (!enquiryTypeOf(input.enquiryType)) errors.enquiryType = "Please choose the type of enquiry.";
   const name = (input.name ?? "").trim();
   if (name.length < 2) errors.name = "Please enter your name.";
   else if (name.length > LIMITS.name) errors.name = `Please keep the name under ${LIMITS.name} characters.`;
   const phone = normalisePhone(input.phone ?? "");
   if (!phone) errors.phone = "Please enter a 10-digit mobile number.";
   if ((input.company ?? "").trim().length > LIMITS.company) errors.company = `Please keep this under ${LIMITS.company} characters.`;
+  if (input.interest && !interestOf(input.interest)) errors.interest = "Please choose from the list.";
   if ((input.message ?? "").trim().length > LIMITS.message) errors.message = `Please keep the message under ${LIMITS.message} characters.`;
   return { errors, phone };
 }

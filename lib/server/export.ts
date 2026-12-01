@@ -33,8 +33,8 @@ export async function handleExport(request: Request, env: AdminEnv, ip: string):
 
   const [state, categories, subcategories, products, images, siteImages, settings, testimonials] = await db.batch([
     db.prepare("SELECT version FROM content_state WHERE id = 1"),
-    db.prepare("SELECT id, slug, name, tagline, image_key, NULL AS hero_image_key, position FROM categories WHERE visible = 1 ORDER BY position, id"),
-    db.prepare(`${subs} SELECT id, category_id, parent_id, slug, name, description, image_key, position FROM subcategories WHERE id IN (SELECT id FROM shown) ORDER BY position, id`),
+    db.prepare("SELECT id, slug, name, heading, tagline, image_key, NULL AS hero_image_key, position FROM categories WHERE visible = 1 ORDER BY position, id"),
+    db.prepare(`${subs} SELECT id, category_id, parent_id, slug, name, heading, description, image_key, position FROM subcategories WHERE id IN (SELECT id FROM shown) ORDER BY position, id`),
     db.prepare(`${subs} SELECT p.id, p.category_id, p.subcategory_id, p.slug, p.name, p.description, p.position ${shownProducts} ORDER BY p.position, p.id`),
     db.prepare(`${subs} SELECT i.id, i.product_id, i.image_key, i.width, i.height, i.alt, i.position FROM product_images i WHERE i.product_id IN (SELECT p.id ${shownProducts}) ORDER BY i.position, i.id`),
     // Hero places are fixed: nothing stored for them is ever exported (header photos above are exported as NULL).

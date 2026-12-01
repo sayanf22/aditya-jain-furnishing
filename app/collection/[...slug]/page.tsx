@@ -38,10 +38,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = findNode(await getCatalogue(), slug);
   if (!found) return {};
   const { category, node } = found;
-  const title = node === category ? category.name : `${node.trail.slice(1).map((t) => t.name).join(" · ")} | ${category.name}`;
+  // The page heading, with the collection after it on pages inside one ("Suede Upholstery Fabric | Upholstery").
+  const title = node === category ? node.title : `${node.title} | ${category.name}`;
   return {
     title,
-    description: node.description ?? `${node.name} at Delta Furnishings, Kirti Nagar, New Delhi.`,
+    description: node.description ?? `${node.title} at Delta Furnishings, Kirti Nagar, New Delhi.`,
   };
 }
 
@@ -86,7 +87,7 @@ export default async function CollectionNodePage({ params }: Props) {
           <header className="mt-8 border-b border-ink/10 pb-8 sm:mt-10 sm:pb-10">
             <p className="section-label">{above}</p>
             <h1 id="node-title" className="mt-3 text-[2rem] leading-[1.1] font-medium tracking-[-0.01em] sm:text-[2.6rem] lg:text-[3rem]">
-              {node.name}
+              {node.title}
             </h1>
             {node.description && <p className="mt-4 max-w-2xl text-[1rem] leading-relaxed text-ink-soft sm:text-[1.08rem]">{node.description}</p>}
             <p className="mt-4 text-[0.85rem] text-muted">{hasTypes ? `${types(node.children.length)} · ${designs(node.productCount)}` : designs(node.productCount)}</p>
@@ -102,7 +103,7 @@ export default async function CollectionNodePage({ params }: Props) {
           ) : (
             <section className="pt-10 sm:pt-12" aria-labelledby="products-title">
               <h2 id="products-title" className="sr-only">
-                {node.name} designs
+                {node.title}: designs
               </h2>
               {products.length > 0 ? (
                 <>

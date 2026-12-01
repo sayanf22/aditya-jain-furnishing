@@ -12,7 +12,7 @@
 //   4. Cloudflare Turnstile, once TURNSTILE_SECRET is set
 //   5. limits kept in the database: per visitor (5 an hour, 12 a day), whole site (60 an hour, 300 a day),
 //      and the same enquiry twice in a day is stored once. Visitors are stored only as a keyed hash.
-import { LIMITS, validateEnquiry, type CustomerType, type EnquiryInput } from "./enquiry-rules";
+import { LIMITS, enquiryTypeOf, interestOf, validateEnquiry, type EnquiryInput } from "./enquiry-rules";
 import { pseudonym, secretOk, sha256Hex } from "./server/crypto";
 import { API_HEADERS, ApiFail, int, parse, readBytes, text } from "./server/http";
 import { notifyEnquiry } from "./server/notify";
@@ -31,8 +31,6 @@ const CAP = { ipHour: 5, ipDay: 12, allHour: 60, allDay: 300 };
 type EnquiryEnv = {
   /** Enquiries are private, so they live in their own database. */
   ENQ_DB: D1Database;
-  /** Content database: only read, to copy the collection name onto the enquiry. */
-  DB?: D1Database;
   ENQUIRY_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   TURNSTILE_SECRET?: string;
   /** Who gets an email about a new enquiry: the dashboard's people. */
@@ -94,9 +92,9 @@ async function processEnquiry(request: Request, env: EnquiryEnv, ctx?: Later): P
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return json({ error: "Invalid request" }, 400);
     // Wide limits here only stop abuse; the form's own limits (and their messages) are applied by validateEnquiry.
     input = parse(raw as Record<string, unknown>, {
-      customerType: text(10), name: text(400), phone: text(60), company: text(600), interest: text(100),
+      enquiryType: text(40), name: text(400), phone: text(60), company: text(600), interest: text(100),
       message: text(LIMITS.body), source: text(100), website: text(200), turnstileToken: text(2048), elapsed: int(0, 2 ** 31),
-    }) as Partial<EnquiryInput>; // customerType is checked by validateEnquiry
+    }) as Partial<EnquiryInput>; // enquiryType and interest are checked against their lists by validateEnquiry
   } catch (e) {
     if (e instanceof ApiFail) return json({ error: e.status === 413 ? "Too large" : "Invalid request" }, e.status === 413 ? 413 : 400);
     return json({ error: "Invalid request" }, 400);
@@ -124,21 +122,13 @@ async function processEnquiry(request: Request, env: EnquiryEnv, ctx?: Later): P
     if (!passed) return json({ error: "Please complete the check and try again." }, 403);
   }
 
-  const customerType = input.customerType as CustomerType;
-  const company = customerType === "B2B" ? (input.company ?? "").trim().slice(0, LIMITS.company) || null : null;
+  // Both lists are fixed (lib/enquiry-rules.ts), so the labels stored with the enquiry are always ones we wrote.
+  const type = enquiryTypeOf(input.enquiryType)!;
+  const customerType = type.business ? "B2B" : "B2C";
+  const company = type.business ? (input.company ?? "").trim().slice(0, LIMITS.company) || null : null;
   const message = (input.message ?? "").trim().slice(0, LIMITS.message) || null;
   const source = (input.source ?? "").trim().slice(0, LIMITS.source) || null;
-  const interest = (input.interest ?? "").slice(0, 60);
-
-  // Copy the collection's name onto the enquiry, so the inbox still reads well after a rename or delete.
-  let category: { id: number; name: string } | null = null;
-  if (interest && env.DB) {
-    try {
-      category = await env.DB.prepare("SELECT id, name FROM categories WHERE slug = ?1").bind(interest).first<{ id: number; name: string }>();
-    } catch {
-      category = null; // the enquiry still matters more than the label
-    }
-  }
+  const interest = interestOf(input.interest)?.label ?? null;
   const name = (input.name ?? "").trim();
 
   // Limits kept in the database, so they hold across every Worker instance: per visitor (hour and day),
@@ -164,14 +154,14 @@ async function processEnquiry(request: Request, env: EnquiryEnv, ctx?: Later): P
     }
   }
   const saved = await env.ENQ_DB.prepare(
-    `INSERT INTO enquiries (customer_type, name, phone, company, message, category_id, category_name, source, ip_hash, fingerprint)
+    `INSERT INTO enquiries (customer_type, enquiry_type, name, phone, company, message, category_name, source, ip_hash, fingerprint)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
   )
-    .bind(customerType, name, phone, company, message, category?.id ?? null, category?.name ?? null, source, visitor, fingerprint)
+    .bind(customerType, type.label, name, phone, company, message, interest, source, visitor, fingerprint)
     .run();
   // Email the dashboard's people after the visitor has their answer. Never blocks or fails the form.
   if (ctx) {
-    ctx.waitUntil(notifyEnquiry(env, new URL(request.url).origin, { id: Number(saved.meta.last_row_id), customerType, name, phone, company, message, categoryName: category?.name ?? null, source }));
+    ctx.waitUntil(notifyEnquiry(env, new URL(request.url).origin, { id: Number(saved.meta.last_row_id), customerType, enquiryType: type.label, name, phone, company, message, categoryName: interest, source }));
   }
 
   return json({ ok: true }, 201);

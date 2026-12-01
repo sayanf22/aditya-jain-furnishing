@@ -1,15 +1,14 @@
-// Section 06 · Quick enquiry: the enquiry form (B2C / B2B), plus WhatsApp,
+// Section 06 · Quick enquiry: the enquiry form, plus WhatsApp,
 // call, Instagram (once a handle is added) and the showroom address.
 // Sits in a rounded sand panel.
 import { enquiryMessage, instagramLink, mapsLink, phoneLink, whatsappLink, type ContactInfo } from "@/lib/contact";
-import type { Category } from "@/lib/content";
 import { EnquiryForm } from "../EnquiryForm";
 import { ArrowUpRightIcon, InstagramIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "../icons";
 import { Words } from "../Words";
 
-type Props = { contact: ContactInfo; categories: Category[] };
+type Props = { contact: ContactInfo };
 
-export function QuickEnquiry({ contact, categories }: Props) {
+export function QuickEnquiry({ contact }: Props) {
   const whatsapp = whatsappLink(contact, enquiryMessage(contact));
   const tel = phoneLink(contact);
   const instagram = instagramLink(contact);
@@ -79,7 +78,7 @@ export function QuickEnquiry({ contact, categories }: Props) {
           </div>
 
           <div data-reveal style={{ ["--reveal-delay" as string]: 2 }}>
-            <EnquiryForm categories={categories.map((c) => ({ slug: c.slug, name: c.name }))} source="home" whatsappHref={whatsapp} />
+            <EnquiryForm source="home" whatsappHref={whatsapp} />
           </div>
         </div>
       </div>

@@ -7,8 +7,8 @@ import { removeUnusedMedia } from "./media";
 import { bit, applyOrder, bumpVersion, checkImageKey, freeSlug, slugify } from "./shared";
 import { bool, fail, idField, idList, idParam, nullable, optText, parse, readJson, slug, text } from "./http";
 
-type CatRow = { id: number; slug: string; name: string; tagline: string | null; image_key: string | null; hero_image_key: string | null; position: number; visible: number };
-type SubRow = { id: number; category_id: number; parent_id: number | null; slug: string; name: string; description: string | null; image_key: string | null; position: number; visible: number };
+type CatRow = { id: number; slug: string; name: string; heading: string | null; tagline: string | null; image_key: string | null; hero_image_key: string | null; position: number; visible: number };
+type SubRow = { id: number; category_id: number; parent_id: number | null; slug: string; name: string; heading: string | null; description: string | null; image_key: string | null; position: number; visible: number };
 type CountRow = { category_id: number; subcategory_id: number | null; n: number };
 
 const MAX_DEPTH = 5;
@@ -30,7 +30,7 @@ function buildTree(cats: CatRow[], subs: SubRow[], counts: CountRow[]): AdminCat
       .map((s) => {
         const children = depth < MAX_DEPTH + 1 ? nest(categoryId, s.id, depth + 1) : [];
         return {
-          id: s.id, categoryId, parentId, slug: s.slug, name: s.name, description: s.description, imageKey: s.image_key,
+          id: s.id, categoryId, parentId, slug: s.slug, name: s.name, heading: s.heading, description: s.description, imageKey: s.image_key,
           visible: s.visible === 1, position: s.position,
           productCount: (direct.get(`${categoryId}:${s.id}`) ?? 0) + children.reduce((n, ch) => n + ch.productCount, 0),
           children,
@@ -39,7 +39,7 @@ function buildTree(cats: CatRow[], subs: SubRow[], counts: CountRow[]): AdminCat
   return cats.sort(sort).map((c) => {
     const children = nest(c.id, null, 1);
     return {
-      id: c.id, slug: c.slug, name: c.name, description: c.tagline, imageKey: c.image_key, heroImageKey: c.hero_image_key,
+      id: c.id, slug: c.slug, name: c.name, heading: c.heading, description: c.tagline, imageKey: c.image_key, heroImageKey: c.hero_image_key,
       visible: c.visible === 1, position: c.position,
       productCount: (direct.get(`${c.id}:0`) ?? 0) + children.reduce((n, ch) => n + ch.productCount, 0),
       children,
@@ -53,9 +53,9 @@ async function loadTree(c: Ctx, categoryId?: number): Promise<{ categories: Admi
   const bindOne = (sql: string) => (categoryId === undefined ? db.prepare(sql) : db.prepare(sql).bind(categoryId));
   const [cats, subs, counts] = await db.batch([
     categoryId === undefined
-      ? db.prepare("SELECT id, slug, name, tagline, image_key, hero_image_key, position, visible FROM categories")
-      : db.prepare("SELECT id, slug, name, tagline, image_key, hero_image_key, position, visible FROM categories WHERE id = ?1").bind(categoryId),
-    bindOne(`SELECT id, category_id, parent_id, slug, name, description, image_key, position, visible FROM subcategories${where}`),
+      ? db.prepare("SELECT id, slug, name, heading, tagline, image_key, hero_image_key, position, visible FROM categories")
+      : db.prepare("SELECT id, slug, name, heading, tagline, image_key, hero_image_key, position, visible FROM categories WHERE id = ?1").bind(categoryId),
+    bindOne(`SELECT id, category_id, parent_id, slug, name, heading, description, image_key, position, visible FROM subcategories${where}`),
     bindOne(`SELECT category_id, subcategory_id, COUNT(*) AS n FROM products${where} GROUP BY category_id, subcategory_id`),
   ]);
   const categories = buildTree(cats.results as CatRow[], subs.results as SubRow[], counts.results as CountRow[]);
@@ -80,7 +80,7 @@ function findSub(nodes: AdminSubcategory[], id: number): AdminSubcategory | null
 }
 
 async function subRow(c: Ctx, id: number): Promise<SubRow> {
-  const row = await c.env.DB.prepare("SELECT id, category_id, parent_id, slug, name, description, image_key, position, visible FROM subcategories WHERE id = ?1").bind(id).first<SubRow>();
+  const row = await c.env.DB.prepare("SELECT id, category_id, parent_id, slug, name, heading, description, image_key, position, visible FROM subcategories WHERE id = ?1").bind(id).first<SubRow>();
   if (!row) throw fail(404, "NOT_FOUND", "That type was not found.");
   return row;
 }
@@ -125,7 +125,7 @@ async function slugTaken(c: Ctx, table: "categories" | "subcategories", slugValu
 // -------------------------------------------------------------- categories
 
 export async function createCategory(c: Ctx): Promise<AdminCategory> {
-  const body = parse(await readJson(c.request), { name: text(80, 1), description: text(500), slug }, ["name"]);
+  const body = parse(await readJson(c.request), { name: text(80, 1), heading: text(120), description: text(500), slug }, ["name"]);
   let chosen: string;
   if (body.slug) {
     if (await slugTaken(c, "categories", body.slug, {})) throw fail(409, "SLUG_TAKEN", "Another collection already uses that address.", "slug");
@@ -135,8 +135,8 @@ export async function createCategory(c: Ctx): Promise<AdminCategory> {
   }
   const [res] = await c.env.DB.batch([
     c.env.DB
-      .prepare("INSERT INTO categories (slug, name, tagline, position) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories))")
-      .bind(chosen, body.name, body.description || null),
+      .prepare("INSERT INTO categories (slug, name, heading, tagline, position) VALUES (?1, ?2, ?4, ?3, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories))")
+      .bind(chosen, body.name, body.description || null, body.heading || null),
     bumpVersion(c),
   ]);
   const id = res.meta.last_row_id;
@@ -147,13 +147,14 @@ export async function createCategory(c: Ctx): Promise<AdminCategory> {
 export async function updateCategory(c: Ctx): Promise<AdminCategory> {
   const id = idParam(c.params[0]);
   const body = parse(await readJson(c.request), {
-    name: text(80, 1), description: optText(500), slug, visible: bool,
+    name: text(80, 1), heading: optText(120), description: optText(500), slug, visible: bool,
     imageKey: nullable(text(120, 1)), heroImageKey: nullable(text(120, 1)),
   });
   const current = await c.env.DB.prepare("SELECT id FROM categories WHERE id = ?1").bind(id).first();
   if (!current) throw fail(404, "NOT_FOUND", "That collection was not found.");
   const sets: [string, unknown][] = [];
   if (body.name !== undefined) sets.push(["name", body.name]);
+  if (body.heading !== undefined) sets.push(["heading", body.heading]);
   if (body.description !== undefined) sets.push(["tagline", body.description]);
   if (body.slug !== undefined) {
     if (await slugTaken(c, "categories", body.slug, {}, id)) throw fail(409, "SLUG_TAKEN", "Another collection already uses that address.", "slug");
@@ -220,7 +221,7 @@ async function depthOf(c: Ctx, subId: number): Promise<number> {
 }
 
 export async function createSubcategory(c: Ctx): Promise<AdminSubcategory> {
-  const body = parse(await readJson(c.request), { categoryId: idField, parentId: nullable(idField), name: text(80, 1), description: text(500), slug }, ["categoryId", "name"]);
+  const body = parse(await readJson(c.request), { categoryId: idField, parentId: nullable(idField), name: text(80, 1), heading: text(120), description: text(500), slug }, ["categoryId", "name"]);
   const categoryId = body.categoryId!;
   const parentId = body.parentId ?? null;
   const cat = await c.env.DB.prepare("SELECT id FROM categories WHERE id = ?1").bind(categoryId).first();
@@ -243,10 +244,10 @@ export async function createSubcategory(c: Ctx): Promise<AdminSubcategory> {
   const [res] = await c.env.DB.batch([
     c.env.DB
       .prepare(
-        `INSERT INTO subcategories (category_id, parent_id, slug, name, description, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, (SELECT COALESCE(MAX(position), 0) + 1 FROM subcategories WHERE category_id = ?1 AND IFNULL(parent_id, 0) = ?6))`,
+        `INSERT INTO subcategories (category_id, parent_id, slug, name, description, heading, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?7, (SELECT COALESCE(MAX(position), 0) + 1 FROM subcategories WHERE category_id = ?1 AND IFNULL(parent_id, 0) = ?6))`,
       )
-      .bind(categoryId, parentId, chosen, body.name, body.description || null, parentId ?? 0),
+      .bind(categoryId, parentId, chosen, body.name, body.description || null, parentId ?? 0, body.heading || null),
     bumpVersion(c),
   ]);
   audit(c, "subcategory.create", "subcategory", res.meta.last_row_id, { name: body.name, categoryId, parentId });
@@ -255,10 +256,11 @@ export async function createSubcategory(c: Ctx): Promise<AdminSubcategory> {
 
 export async function updateSubcategory(c: Ctx): Promise<AdminSubcategory> {
   const subId = idParam(c.params[0]);
-  const body = parse(await readJson(c.request), { name: text(80, 1), description: optText(500), slug, visible: bool, imageKey: nullable(text(120, 1)) });
+  const body = parse(await readJson(c.request), { name: text(80, 1), heading: optText(120), description: optText(500), slug, visible: bool, imageKey: nullable(text(120, 1)) });
   const row = await subRow(c, subId);
   const sets: [string, unknown][] = [];
   if (body.name !== undefined) sets.push(["name", body.name]);
+  if (body.heading !== undefined) sets.push(["heading", body.heading]);
   if (body.description !== undefined) sets.push(["description", body.description]);
   if (body.slug !== undefined) {
     if (await slugTaken(c, "subcategories", body.slug, { categoryId: row.category_id, parentId: row.parent_id }, subId)) {

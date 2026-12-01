@@ -9,7 +9,7 @@ import { ArrowRightIcon, ArrowUpRightIcon, InstagramIcon, MapPinIcon, PhoneIcon,
 import { PageHero } from "@/components/PageHero";
 import { RevealImage } from "@/components/RevealImage";
 import { GOOGLE_LISTING_URL, MAP_EMBED_URL, enquiryMessage, instagramLink, mapsLink, phoneLink, whatsappLink } from "@/lib/contact";
-import { contactFrom, getCategories, getSettings, getSitePhotos } from "@/lib/content";
+import { contactFrom, getSettings, getSitePhotos } from "@/lib/content";
 
 export const dynamic = "force-static";
 
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });
 
 export default async function ContactPage() {
-  const [settings, categories, photos] = await Promise.all([getSettings(), getCategories(), getSitePhotos()]);
+  const [settings, photos] = await Promise.all([getSettings(), getSitePhotos()]);
   const contact = contactFrom(settings);
   const whatsapp = whatsappLink(contact, enquiryMessage(contact));
   const tel = phoneLink(contact);
@@ -114,7 +114,7 @@ export default async function ContactPage() {
           </div>
 
           <div id="enquire" className="scroll-mt-28 rounded-[2rem] bg-sand p-3 sm:p-5 lg:sticky lg:top-28" data-reveal style={delay(1)}>
-            <EnquiryForm categories={categories.map((c) => ({ slug: c.slug, name: c.name }))} source="contact" whatsappHref={whatsapp} />
+            <EnquiryForm source="contact" whatsappHref={whatsapp} />
           </div>
         </div>
       </section>

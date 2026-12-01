@@ -76,8 +76,8 @@ const isInt = (v) => Number.isInteger(v);
 const isStr = (v) => typeof v === "string";
 const orNull = (check) => (v) => v === null || check(v);
 const SHAPES = {
-  categories: { id: isInt, slug: isStr, name: isStr, tagline: orNull(isStr), image_key: orNull(isStr), hero_image_key: orNull(isStr), position: isInt },
-  subcategories: { id: isInt, category_id: isInt, parent_id: orNull(isInt), slug: isStr, name: isStr, description: orNull(isStr), image_key: orNull(isStr), position: isInt },
+  categories: { id: isInt, slug: isStr, name: isStr, heading: orNull(isStr), tagline: orNull(isStr), image_key: orNull(isStr), hero_image_key: orNull(isStr), position: isInt },
+  subcategories: { id: isInt, category_id: isInt, parent_id: orNull(isInt), slug: isStr, name: isStr, heading: orNull(isStr), description: orNull(isStr), image_key: orNull(isStr), position: isInt },
   products: { id: isInt, category_id: isInt, subcategory_id: orNull(isInt), slug: isStr, name: isStr, description: orNull(isStr), position: isInt },
   product_images: { id: isInt, product_id: isInt, image_key: isStr, width: isInt, height: isInt, alt: orNull(isStr), position: isInt },
   media: { key: isStr, widths: isStr, width: isInt, height: isInt, alt: orNull(isStr) },
@@ -89,6 +89,8 @@ const SHAPES = {
 function validate(data) {
   must(data && typeof data === "object", "not an object");
   must(isInt(data.version) && data.version >= 0, "version is missing");
+  // "heading" is newer than some live Workers: an export without it means no headings yet.
+  for (const table of ["categories", "subcategories"]) for (const row of Array.isArray(data[table]) ? data[table] : []) if (row && row.heading === undefined) row.heading = null;
   for (const [table, shape] of Object.entries(SHAPES)) {
     must(Array.isArray(data[table]), `${table} is missing`);
     data[table].forEach((row, i) => {
@@ -210,12 +212,12 @@ function sqlFor(data) {
   // Free every address first, so two collections can swap slugs.
   sql.push("UPDATE categories SET slug = '~' || id");
   for (const c of data.categories) {
-    const fields = ["id", "slug", "name", "tagline", "image_key", "hero_image_key", "position"];
+    const fields = ["id", "slug", "name", "heading", "tagline", "image_key", "hero_image_key", "position"];
     const update = fields.slice(1).map((f) => `${f} = excluded.${f}`).join(", ");
     sql.push(`${insert("categories", c, fields)} ON CONFLICT (id) DO UPDATE SET ${update}, visible = 1`);
   }
   for (const s of parentsFirst(data.subcategories)) {
-    sql.push(insert("subcategories", s, ["id", "category_id", "parent_id", "slug", "name", "description", "image_key", "position"]));
+    sql.push(insert("subcategories", s, ["id", "category_id", "parent_id", "slug", "name", "heading", "description", "image_key", "position"]));
   }
   for (const p of data.products) {
     sql.push(insert("products", p, ["id", "category_id", "subcategory_id", "slug", "name", "description", "position"]));

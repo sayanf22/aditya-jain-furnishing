@@ -11,6 +11,8 @@ type NotifyEnv = Pick<AdminEnv, "ENQ_DB" | "RESEND_API_KEY" | "RESEND_FROM" | "N
 type Saved = {
   id: number;
   customerType: "B2C" | "B2B";
+  /** "Interior Designer", "Homeowner"...: the visitor's own choice. */
+  enquiryType: string | null;
   name: string;
   phone: string;
   company: string | null;
@@ -30,7 +32,7 @@ export async function notifyEnquiry(env: NotifyEnv, siteOrigin: string, e: Saved
     if ((recent?.n ?? 0) > 20) return;
     const { results } = await env.AUTH_DB.prepare("SELECT email FROM admin_users WHERE disabled = 0 AND notify_enquiries = 1 ORDER BY id").all<{ email: string }>();
     if (results.length === 0) return;
-    const who = e.customerType === "B2B" ? "Business" : "Customer";
+    const who = e.enquiryType ?? (e.customerType === "B2B" ? "Business" : "Customer");
     const lines: [string, string][] = [
       ["From", `${e.name} (${who})`],
       ...(e.company ? ([["Firm", e.company]] as [string, string][]) : []),

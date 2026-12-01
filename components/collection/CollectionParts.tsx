@@ -70,7 +70,7 @@ export function CollectionMenu({ categories, current, here }: { categories: Cata
 // desktops). Two or four types: two across; otherwise three.
 const COLS: Record<number, string> = { 1: "sm:grid-cols-2", 2: "sm:grid-cols-2", 4: "sm:grid-cols-2" };
 
-/** Cards for the types inside a page: photo, name, description, what's inside. */
+/** Cards for the types inside a page: photo, heading (or name), description, what's inside. */
 export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headingId: string }) {
   const cols = COLS[nodes.length] ?? "sm:grid-cols-2 lg:grid-cols-3";
   const wide = nodes.length <= 2 || nodes.length === 4;
@@ -90,7 +90,7 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
             />
             <span className="flex min-w-0 flex-1 items-start justify-between gap-4 px-0.5 sm:mt-4">
               <span className="min-w-0">
-                <span className="block text-[1.1rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.2rem]">{n.name}</span>
+                <span className="block text-[1.1rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.2rem]">{n.title}</span>
                 {n.description && <span className="mt-1 block text-[0.86rem] leading-snug text-ink-soft sm:mt-1.5 sm:text-[0.9rem] sm:leading-relaxed">{n.description}</span>}
                 <span className="mt-2 block text-[0.8rem] text-muted">
                   {n.children.length > 0 ? `${types(n.children.length)} · ${designs(n.productCount)}` : designs(n.productCount)}

@@ -418,12 +418,12 @@ async function runViewport(browser, name, viewport, ip, phone) {
   const visitor = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, extraHTTPHeaders: { "CF-Connecting-IP": `${ip}1` } });
   const vp = await visitor.newPage();
   await vp.goto(`${BASE}/contact`, { waitUntil: "networkidle" });
-  await vp.selectOption("#eq-type", "B2C");
+  await vp.selectOption("#eq-type", "homeowner");
   await vp.fill("#eq-name", WHO);
   await vp.fill("#eq-phone", "9" + String(Date.now()).slice(-9)); // a new number each run: the same enquiry twice is stored once
   await vp.waitForTimeout(2200); // the server ignores a form sent faster than a person can fill it
   await vp.getByRole("button", { name: "Send enquiry" }).click();
-  await vp.getByText(/We have received your enquiry/).waitFor({ timeout: 10000 });
+  await vp.getByText("Thank You for Your Enquiry").waitFor({ timeout: 10000 });
   await visitor.close();
   await page.goto(`${BASE}/admin/enquiries`);
   const card = page.locator(".a-enquiry", { hasText: WHO });

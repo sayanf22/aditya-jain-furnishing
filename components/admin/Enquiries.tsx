@@ -74,9 +74,9 @@ export function EnquiriesScreen() {
                       {timeAgo(item.createdAt)}
                     </p>
                   </div>
-                  <Badge tone={item.customerType === "B2B" ? "amber" : "neutral"}>{item.customerType === "B2B" ? "Business" : "Home"}</Badge>
+                  <Badge tone={item.customerType === "B2B" ? "amber" : "neutral"}>{item.enquiryType ?? (item.customerType === "B2B" ? "Business" : "Home")}</Badge>
                 </header>
-                {(item.productName || item.categoryName) && <p className="a-enquiry__about">{[item.categoryName, item.productName].filter(Boolean).join(" › ")}</p>}
+                {(item.productName || item.categoryName) && <p className="a-enquiry__about">Interested in: {[item.categoryName, item.productName].filter(Boolean).join(" › ")}</p>}
                 {item.message && <p className="a-enquiry__message">{item.message}</p>}
                 <footer className="a-enquiry__actions">
                   <a className="a-btn a-btn--primary" href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}>

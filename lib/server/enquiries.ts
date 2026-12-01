@@ -6,13 +6,13 @@ import type { Ctx } from "./context";
 import { bool, decodeCursor, encodeCursor, fail, idParam, iso, pageLimit, parse, readJson } from "./http";
 
 type Row = {
-  id: number; created_at: string; customer_type: "B2C" | "B2B"; name: string; company: string | null; phone: string;
+  id: number; created_at: string; customer_type: "B2C" | "B2B"; enquiry_type: string | null; name: string; company: string | null; phone: string;
   message: string | null; product_name: string | null; category_name: string | null; source: string | null; is_read: number;
 };
-const COLS = "id, created_at, customer_type, name, company, phone, message, product_name, category_name, source, is_read";
+const COLS = "id, created_at, customer_type, enquiry_type, name, company, phone, message, product_name, category_name, source, is_read";
 
 const toEnquiry = (r: Row): Enquiry => ({
-  id: r.id, createdAt: iso(r.created_at), customerType: r.customer_type, name: r.name, company: r.company, phone: r.phone,
+  id: r.id, createdAt: iso(r.created_at), customerType: r.customer_type, enquiryType: r.enquiry_type, name: r.name, company: r.company, phone: r.phone,
   message: r.message, productName: r.product_name, categoryName: r.category_name, source: r.source, isRead: r.is_read === 1,
 });
 

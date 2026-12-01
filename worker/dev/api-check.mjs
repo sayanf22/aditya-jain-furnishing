@@ -288,6 +288,15 @@ ok("photo key that is not in the library: 400", r.status === 400 && r.data.error
 r = await owner.api("PATCH", `/categories/${newCat.id}`, { name: "x'; DROP TABLE categories;--" });
 ok("SQL text is stored as plain text", r.status === 200 && r.data.name.includes("DROP TABLE"));
 await owner.api("PATCH", `/categories/${newCat.id}`, { name: "Test Lounge" });
+r = await owner.api("PATCH", `/categories/${newCat.id}`, { heading: "Test Lounge Fabric Collection" });
+ok("a collection can have a page heading; the short name stays", r.status === 200 && r.data.heading === "Test Lounge Fabric Collection" && r.data.name === "Test Lounge", JSON.stringify(r.data).slice(0, 200));
+r = await owner.api("PATCH", `/categories/${newCat.id}`, { heading: "H".repeat(121) });
+ok("a heading over 120 characters: 400", r.status === 400);
+r = await owner.api("PATCH", `/categories/${newCat.id}`, { heading: null });
+ok("clearing the heading falls back to the name", r.status === 200 && r.data.heading === null);
+r = await owner.api("POST", "/subcategories", { categoryId: newCat.id, name: "Heading Type", heading: "Heading Type Fabric" });
+ok("a new type can be added with a heading", (r.status === 200 || r.status === 201) && r.data.heading === "Heading Type Fabric", JSON.stringify(r.data).slice(0, 200));
+if (r.data?.id) await owner.api("DELETE", `/subcategories/${r.data.id}?confirm=${encodeURIComponent("Heading Type")}`);
 const ids = (await owner.api("GET", "/catalogue")).data.categories.map((c) => c.id);
 r = await owner.api("POST", "/categories/reorder", { ids: [...ids].reverse() });
 ok("reorder collections", r.status === 200);
@@ -450,18 +459,18 @@ r = await owner.api("DELETE", `/testimonials/${t1.id}`);
 ok("testimonial: delete again is 404", r.status === 404);
 
 // ---- enquiries
-r = await anon.call("POST", "/api/enquiry", { customerType: "B2C", name: "Check Visitor", phone: "98765 43210", interest: cat0.categories[0].slug, message: "Hello", source: "api-check" }, { headers: { Origin: BASE } });
+r = await anon.call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "Check Visitor", phone: "98765 43210", interest: "curtains", message: "Hello", source: "api-check" }, { headers: { Origin: BASE } });
 ok("public enquiry form saves (201)", r.status === 201, JSON.stringify(r.data));
 r = await owner.api("GET", "/enquiries?filter=unread");
 const enq = r.data?.items?.find((e) => e.source === "api-check");
-ok("enquiry shows in the inbox with the collection name", r.status === 200 && enq && enq.categoryName === cat0.categories[0].name && r.data.unread >= 1 && enq.isRead === false, JSON.stringify(r.data).slice(0, 300));
+ok("enquiry shows in the inbox with its type and what they are interested in", r.status === 200 && enq && enq.categoryName === "Curtains" && enq.enquiryType === "Homeowner" && enq.customerType === "B2C" && r.data.unread >= 1 && enq.isRead === false, JSON.stringify(r.data).slice(0, 300));
 r = await owner.api("PATCH", `/enquiries/${enq.id}`, { isRead: true });
 ok("mark enquiry read", r.status === 200 && r.data.isRead === true);
 r = await owner.api("DELETE", `/enquiries/${enq.id}`);
 ok("delete enquiry", r.status === 200);
 r = await owner.api("DELETE", `/enquiries/${enq.id}`);
 ok("delete enquiry again: 404", r.status === 404);
-r = await anon.call("POST", "/api/enquiry", { customerType: "B2C", name: "X", phone: "1" }, { headers: { Origin: "https://evil.example" } });
+r = await anon.call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "X", phone: "1" }, { headers: { Origin: "https://evil.example" } });
 ok("enquiry from another origin refused", r.status === 403);
 
 // ---- publish
@@ -610,7 +619,7 @@ ok("site pages: CSP closes plugins, foreign frames, base and forms; HSTS, referr
 r = await fetch(`${BASE}/api/health`);
 await r.arrayBuffer();
 ok("API replies: no-store, nosniff, CSP none, CORP same-origin, HSTS", r.headers.get("cache-control") === "no-store" && /default-src 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("cross-origin-resource-policy") === "same-origin" && !!r.headers.get("strict-transport-security"));
-r = await anon.call("POST", "/api/enquiry", { customerType: "B2C", name: "X", phone: "x" }, { headers: { Origin: BASE } });
+r = await anon.call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "X", phone: "x" }, { headers: { Origin: BASE } });
 ok("enquiry replies carry the API headers, validation errors are 422", r.status === 422 && r.headers.get("x-content-type-options") === "nosniff" && r.headers.get("cache-control") === "no-store");
 r = await fetch(`${BASE}/api/enquiry`, { method: "OPTIONS", headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" } });
 await r.arrayBuffer();
@@ -832,7 +841,7 @@ ok("password sign-in is unaffected by all of this", r.status === 200 && r.data.o
 
   // Enquiry emails go only to the chosen people, never reveal the others, and carry no raw HTML from the visitor.
   const sinceEnq = Date.now();
-  r = await fresh().call("POST", "/api/enquiry", { customerType: "B2B", name: "Pat <b>Smith</b>", company: "Firm & Co", phone: "98765 43210", message: "Need <script>alert(1)</script> curtains\nfor 3 rooms", interest: "curtains-blinds" }, { headers: { Origin: BASE } });
+  r = await fresh().call("POST", "/api/enquiry", { enquiryType: "interior-designer", name: "Pat <b>Smith</b>", company: "Firm & Co", phone: "98765 43210", message: "Need <script>alert(1)</script> curtains\nfor 3 rooms", interest: "blinds" }, { headers: { Origin: BASE } });
   ok("enquiry: the form still saves", r.status === 201, r.text);
   const toOwner = await waitMail(EMAIL, sinceEnq);
   await wait(900);
@@ -848,7 +857,7 @@ ok("password sign-in is unaffected by all of this", r.status === 200 && r.data.o
   r = await boss.api("PUT", "/users/enquiry-emails", { ids: [ownerId, newId] });
   ok("enquiry emails: two people can be chosen", r.status === 200 && r.data.items.filter((u) => u.notifyEnquiries).length === 2, r.text);
   const sinceBoth = Date.now();
-  await fresh().call("POST", "/api/enquiry", { customerType: "B2C", name: "Pat Two", phone: "98765 43211", message: "Second enquiry" }, { headers: { Origin: BASE } });
+  await fresh().call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "Pat Two", phone: "98765 43211", message: "Second enquiry" }, { headers: { Origin: BASE } });
   const bothOwner = await waitMail(EMAIL, sinceBoth);
   const bothNew = await waitMail(NEWBIE, sinceBoth);
   ok("enquiry email: both chosen people get one, each to themselves only", !!bothOwner && !!bothNew && bothOwner.to.length === 1 && bothNew.to.length === 1, `${!!bothOwner} ${!!bothNew}`);
@@ -857,7 +866,7 @@ ok("password sign-in is unaffected by all of this", r.status === 200 && r.data.o
   r = await boss.api("PUT", "/users/enquiry-emails", { ids: [] });
   ok("enquiry emails: the list can be empty", r.status === 200 && r.data.items.every((u) => !u.notifyEnquiries), r.text);
   const sinceNone = Date.now();
-  r = await fresh().call("POST", "/api/enquiry", { customerType: "B2C", name: "Pat Three", phone: "98765 43212", message: "Third enquiry" }, { headers: { Origin: BASE } });
+  r = await fresh().call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "Pat Three", phone: "98765 43212", message: "Third enquiry" }, { headers: { Origin: BASE } });
   await wait(1200);
   const noneOwner = await lastMail(EMAIL);
   ok("enquiry emails: with nobody chosen the form saves and no mail goes out", r.status === 201 && (!noneOwner || noneOwner.at < sinceNone), r.text);
@@ -879,7 +888,7 @@ ok("password sign-in is unaffected by all of this", r.status === 200 && r.data.o
   r = await boss.api("DELETE", `/users/${meId}`);
   ok("people: you cannot remove yourself", r.status === 400, r.text);
   const sinceAfter = Date.now();
-  await anon.call("POST", "/api/enquiry", { customerType: "B2C", name: "After Removal", phone: "98765 43210" }, { headers: { Origin: BASE } });
+  await anon.call("POST", "/api/enquiry", { enquiryType: "homeowner", name: "After Removal", phone: "98765 43210" }, { headers: { Origin: BASE } });
   await wait(900);
   const stray = await lastMail(NEWBIE);
   ok("enquiry email: a removed person gets no more", !stray || stray.at < sinceAfter, "");

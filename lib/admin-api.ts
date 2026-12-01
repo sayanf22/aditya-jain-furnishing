@@ -105,7 +105,8 @@ export type AdminSubcategory = {
   categoryId: number;
   parentId: number | null;
   slug: string;
-  name: string;
+  name: string; // short name: menu, breadcrumb, Home cards
+  heading: string | null; // title on its own page and card; null: the name is used
   description: string | null;
   imageKey: string | null;
   visible: boolean;
@@ -116,7 +117,8 @@ export type AdminSubcategory = {
 export type AdminCategory = {
   id: number;
   slug: string;
-  name: string;
+  name: string; // short name: menu, breadcrumb, Home cards
+  heading: string | null; // title on its own page and card; null: the name is used
   description: string | null; // categories.tagline
   imageKey: string | null; // Home card photo (tall)
   heroImageKey: string | null; // page header photo (wide)
@@ -125,10 +127,10 @@ export type AdminCategory = {
   productCount: number;
   children: AdminSubcategory[];
 };
-export type NewCategory = { name: string; description?: string; slug?: string };
-export type CategoryPatch = Partial<{ name: string; description: string | null; slug: string; visible: boolean; imageKey: string | null; heroImageKey: string | null }>;
-export type NewSubcategory = { categoryId: number; parentId?: number | null; name: string; description?: string; slug?: string };
-export type SubcategoryPatch = Partial<{ name: string; description: string | null; slug: string; visible: boolean; imageKey: string | null }>;
+export type NewCategory = { name: string; heading?: string; description?: string; slug?: string };
+export type CategoryPatch = Partial<{ name: string; heading: string | null; description: string | null; slug: string; visible: boolean; imageKey: string | null; heroImageKey: string | null }>;
+export type NewSubcategory = { categoryId: number; parentId?: number | null; name: string; heading?: string; description?: string; slug?: string };
+export type SubcategoryPatch = Partial<{ name: string; heading: string | null; description: string | null; slug: string; visible: boolean; imageKey: string | null }>;
 
 // ---------------------------------------------------------------- designs
 //   GET    /api/admin/products?categoryId=&subcategoryId=&q=&sample=1&limit=&cursor=  -> Page<AdminProduct>
@@ -305,6 +307,8 @@ export type Enquiry = {
   id: number;
   createdAt: string;
   customerType: "B2C" | "B2B";
+  /** The visitor's "Type of Enquiry" ("Interior Designer"...); null on enquiries sent before 24 Nov 2026. */
+  enquiryType: string | null;
   name: string;
   company: string | null;
   phone: string;
@@ -345,11 +349,11 @@ export type ContentExport = {
   version: number; // content_state.version when exported
   exportedAt: string;
   categories: {
-    id: number; slug: string; name: string; tagline: string | null;
+    id: number; slug: string; name: string; heading: string | null; tagline: string | null;
     image_key: string | null; hero_image_key: string | null; position: number;
   }[];
   subcategories: {
-    id: number; category_id: number; parent_id: number | null; slug: string; name: string;
+    id: number; category_id: number; parent_id: number | null; slug: string; name: string; heading: string | null;
     description: string | null; image_key: string | null; position: number;
   }[];
   products: {

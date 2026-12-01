@@ -11,6 +11,7 @@ export type TreeNode = {
   parentId: number | null;
   slug: string;
   name: string;
+  heading: string | null;
   description: string | null;
   imageKey: string | null;
   heroImageKey: string | null;

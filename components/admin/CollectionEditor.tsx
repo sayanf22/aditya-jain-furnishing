@@ -23,15 +23,16 @@ type Props = {
 
 type Draft = {
   name: string;
+  heading: string;
   description: string;
   slug: string;
   imageKey: string | null;
 };
 
 function startDraft(mode: EditorMode): Draft {
-  if (mode.type === "create") return { name: "", description: "", slug: "", imageKey: null };
+  if (mode.type === "create") return { name: "", heading: "", description: "", slug: "", imageKey: null };
   const { node } = mode;
-  return { name: node.name, description: node.description ?? "", slug: node.slug, imageKey: node.imageKey };
+  return { name: node.name, heading: node.heading ?? "", description: node.description ?? "", slug: node.slug, imageKey: node.imageKey };
 }
 
 export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete }: Props) {
@@ -55,8 +56,9 @@ export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete 
     try {
       const name = draft.name.trim();
       const description = draft.description.trim();
+      const heading = draft.heading.trim();
       if (mode.type === "create") {
-        const body = { name, ...(description ? { description } : {}), ...(draft.slug.trim() ? { slug: draft.slug.trim() } : {}) };
+        const body = { name, ...(heading ? { heading } : {}), ...(description ? { description } : {}), ...(draft.slug.trim() ? { slug: draft.slug.trim() } : {}) };
         const created = mode.parent
           ? await api.post<AdminSubcategory>("/subcategories", {
               ...body,
@@ -71,6 +73,7 @@ export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete 
       } else {
         const patch: CategoryPatch & SubcategoryPatch = {};
         if (name !== initial.name) patch.name = name;
+        if (heading !== initial.heading.trim()) patch.heading = heading || null;
         if (description !== initial.description) patch.description = description || null;
         if (draft.slug !== initial.slug) patch.slug = draft.slug.trim();
         if (draft.imageKey !== initial.imageKey) patch.imageKey = draft.imageKey;
@@ -99,6 +102,13 @@ export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete 
       <div className="a-stack">
         <Field label="Name" error={fieldError("name")}>
           <TextInput value={draft.name} onChange={(event) => set("name", event.target.value)} maxLength={80} autoFocus={!editing} required />
+        </Field>
+        <Field
+          label="Page heading (optional)"
+          error={fieldError("heading")}
+          hint={`The title on its own page and on its card, for example “${isCategory ? "Upholstery Fabrics & Leatherite" : "Suede Upholstery Fabric"}”. Left empty, the name is used. The menu and breadcrumb always use the short name.`}
+        >
+          <TextInput value={draft.heading} onChange={(event) => set("heading", event.target.value)} maxLength={120} placeholder={draft.name.trim() || undefined} />
         </Field>
         <Field label="Description" error={fieldError("description")} hint={`${draft.description.length} / 500`}>
           <TextArea value={draft.description} onChange={(event) => set("description", event.target.value)} maxLength={500} rows={4} />

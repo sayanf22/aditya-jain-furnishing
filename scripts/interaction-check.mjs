@@ -347,19 +347,19 @@ async function devtools(page) {
   await form.locator('button[type="submit"]').click();
   const errorCount = await form.locator('[role="alert"]').count();
   ok("empty form shows errors", errorCount >= 3, `${errorCount} messages`);
-  await form.locator("#eq-type").selectOption("B2B");
+  await form.locator("#eq-type").selectOption("interior-designer");
   await page.waitForTimeout(600);
   const companyVisible = await form.locator("#eq-company").isVisible();
   await form.locator("#eq-company").fill("Check Studio");
   await form.locator("#eq-name").fill("UI Check");
   await form.locator("#eq-phone").fill("9811000000");
-  await form.locator("#eq-interest").selectOption("curtains-blinds");
+  await form.locator("#eq-interest").selectOption("curtains");
   await form.locator("#eq-message").fill("Submitted by the interaction check script.");
   await form.locator('button[type="submit"]').click();
   await page.waitForTimeout(1500);
   const sent = await page.locator('section[aria-labelledby="enquiry-title"]').innerText();
-  ok("firm field appears for B2B", companyVisible);
-  ok("form submits and thanks the visitor", /enquiry has been sent/.test(sent));
+  ok("firm field appears for a business enquiry type", companyVisible);
+  ok("form submits and thanks the visitor", /Thank You for Your Enquiry/.test(sent));
 
   // Scroll-reveal and general scrolling smoothness.
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -600,12 +600,12 @@ async function devtools(page) {
 
   let sent = null;
   page.on("request", (r) => r.url().endsWith("/api/enquiry") && r.method() === "POST" && (sent = r.postDataJSON()));
-  await page.selectOption("#eq-type", "B2C");
+  await page.selectOption("#eq-type", "homeowner");
   await page.fill("#eq-name", "UI Check");
   await page.fill("#eq-phone", "9876543210");
   await page.getByRole("button", { name: "Send enquiry" }).click();
-  await page.getByText("Thank you, your enquiry has been sent.").waitFor({ timeout: 8000 }).catch(() => {});
-  const thanked = await page.getByText("Thank you, your enquiry has been sent.").isVisible();
+  await page.getByText("Thank You for Your Enquiry").waitFor({ timeout: 8000 }).catch(() => {});
+  const thanked = await page.getByText("Thank You for Your Enquiry").isVisible();
   ok("contact form sends and thanks the visitor", thanked && sent?.source === "contact", `source "${sent?.source}"`);
   const waText = await page.evaluate(() => {
     const hits = [];
@@ -654,7 +654,7 @@ async function devtools(page) {
     crumbs: document.querySelectorAll('nav[aria-label="Breadcrumb"] li').length,
   }));
   ok("tree marks where you are, with red threads down to it", where.here === "Organza" && where.path.join(">") === "Curtains & Blinds>Curtains>Sheer>Organza" && where.redThread === "rgb(225, 1, 1)", `${where.path.join(" > ")}, ${where.redThread}`);
-  ok("page shows its name, a description and the breadcrumb", where.h1 === "Organza" && where.desc.length > 10 && where.crumbs === 5, `"${where.desc}"`);
+  ok("page shows its heading, a description and the breadcrumb", where.h1 === "Organza Sheer Curtains" && where.desc.length > 10 && where.crumbs === 5, `"${where.desc}"`);
 
   const kids = page.locator("aside .tree-root > .tree-item").first().locator(":scope > .tree-kids");
   const closedH = await kids.evaluate((el) => el.getBoundingClientRect().height);

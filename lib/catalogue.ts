@@ -29,7 +29,10 @@ export type Product = {
 export type CatalogueNode = {
   id: number;
   slug: string;
+  /** Short name: the menu, the breadcrumb and the Home cards ("Suede"). */
   name: string;
+  /** Title on its own page and on its card ("Suede Upholstery Fabric"): the heading, or the name when there is none. */
+  title: string;
   description: string | null;
   imageKey: string | null;
   /** The photo ready for <img>, or null when there is none. */
@@ -53,8 +56,8 @@ export type Catalogue = {
   nodes: Map<number, CatalogueNode>;
 };
 
-type CatRow = { id: number; slug: string; name: string; tagline: string | null; image_key: string | null; hero_image_key: string | null };
-type SubRow = { id: number; category_id: number; parent_id: number | null; slug: string; name: string; description: string | null; image_key: string | null };
+type CatRow = { id: number; slug: string; name: string; heading: string | null; tagline: string | null; image_key: string | null; hero_image_key: string | null };
+type SubRow = { id: number; category_id: number; parent_id: number | null; slug: string; name: string; heading: string | null; description: string | null; image_key: string | null };
 type ProdRow = { id: number; category_id: number; subcategory_id: number | null; slug: string; name: string; description: string | null };
 type ImgRow = { product_id: number; image_key: string; width: number; height: number; alt: string | null };
 
@@ -80,9 +83,9 @@ async function load(): Promise<Catalogue> {
   const { env } = await getCloudflareContext({ async: true });
   const database = env.DB;
   const [cats, subs, prods, imgs, media] = await database.batch([
-    database.prepare("SELECT id, slug, name, tagline, image_key, hero_image_key FROM categories WHERE visible = 1 ORDER BY position, id"),
+    database.prepare("SELECT id, slug, name, heading, tagline, image_key, hero_image_key FROM categories WHERE visible = 1 ORDER BY position, id"),
     database.prepare(
-      "SELECT id, category_id, parent_id, slug, name, description, image_key FROM subcategories WHERE visible = 1 ORDER BY position, id",
+      "SELECT id, category_id, parent_id, slug, name, heading, description, image_key FROM subcategories WHERE visible = 1 ORDER BY position, id",
     ),
     database.prepare(
       "SELECT id, category_id, subcategory_id, slug, name, description FROM products WHERE visible = 1 ORDER BY position, id",
@@ -114,12 +117,13 @@ export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: Im
       const href = `${parentHref}/${s.slug}`;
       const trail = [...parentTrail, { name: s.name, href }];
       const children = subs.filter((x) => x.parent_id === s.id).map((x) => makeNode(x, href, trail));
-      return { id: s.id, slug: s.slug, name: s.name, description: s.description, imageKey: s.image_key, image: null, href, trail, children, productCount: 0 };
+      return { id: s.id, slug: s.slug, name: s.name, title: s.heading?.trim() || s.name, description: s.description, imageKey: s.image_key, image: null, href, trail, children, productCount: 0 };
     };
     const node: CatalogueCategory = {
       id: c.id,
       slug: c.slug,
       name: c.name,
+      title: c.heading?.trim() || c.name,
       description: c.tagline,
       tagline: c.tagline,
       imageKey: c.image_key,

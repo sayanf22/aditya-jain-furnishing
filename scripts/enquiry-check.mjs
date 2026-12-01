@@ -17,19 +17,29 @@ async function post(body, { ip = "203.0.113.1", origin = base, contentType = "ap
   return { status: res.status, body: await res.json().catch(() => ({})) };
 }
 
-const valid = { customerType: "B2C", name: "Test Customer", phone: "98765 43210", interest: "cushions", message: "Test enquiry from the local check script.", source: "check", elapsed: 6000 };
+const valid = { enquiryType: "homeowner", name: "Test Customer", phone: "98765 43210", interest: "cushions", message: "Test enquiry from the local check script.", source: "check", elapsed: 6000 };
 
 let r = await post(valid, { ip: "203.0.113.10" });
 ok("valid B2C enquiry is saved", r.status === 201, `status ${r.status}`);
 
-r = await post({ ...valid, customerType: "B2B", name: "Test Designer", phone: "+91 91234 56789", company: "Test Studio" }, { ip: "203.0.113.11" });
+r = await post({ ...valid, enquiryType: "architect", name: "Test Designer", phone: "+91 91234 56789", company: "Test Studio" }, { ip: "203.0.113.11" });
 ok("valid B2B enquiry with firm is saved", r.status === 201, `status ${r.status}`);
 
 r = await post({ ...valid, phone: "12345" }, { ip: "203.0.113.12" });
 ok("bad phone is rejected", r.status === 422 && Boolean(r.body.fields?.phone), `status ${r.status}`);
 
-r = await post({ ...valid, customerType: "X" }, { ip: "203.0.113.13" });
-ok("bad customer type is rejected", r.status === 422 && Boolean(r.body.fields?.customerType), `status ${r.status}`);
+r = await post({ ...valid, enquiryType: "X" }, { ip: "203.0.113.13" });
+ok("an enquiry type not in the list is rejected", r.status === 422 && Boolean(r.body.fields?.enquiryType), `status ${r.status}`);
+r = await post({ ...valid, enquiryType: undefined, customerType: "B2C" }, { ip: "203.0.113.18" });
+ok("the old customerType field is refused", r.status === 400, `status ${r.status}`);
+r = await post({ ...valid, interest: "carpets-mats" }, { ip: "203.0.113.19" });
+ok("an interest not in the list is rejected", r.status === 422 && Boolean(r.body.fields?.interest), `status ${r.status}`);
+r = await post({ ...valid, enquiryType: "wholesaler", name: "Stored Check", phone: "98111 22200", company: "Bulk & Co", interest: "laces-borders", message: "stored-check" }, { ip: "203.0.113.24" });
+const stored = JSON.parse(d1("SELECT customer_type, enquiry_type, company, category_name FROM enquiries WHERE message = 'stored-check'"))[0].results[0];
+ok("the type and interest are stored as their labels, a business as B2B with its firm", r.status === 201 && stored?.customer_type === "B2B" && stored?.enquiry_type === "Wholesaler / Bulk Buyer" && stored?.company === "Bulk & Co" && stored?.category_name === "Laces & Borders", JSON.stringify(stored));
+r = await post({ ...valid, enquiryType: "homeowner", name: "Home Check", phone: "98111 22201", company: "Should Drop", message: "home-check" }, { ip: "203.0.113.25" });
+const home = JSON.parse(d1("SELECT customer_type, enquiry_type, company FROM enquiries WHERE message = 'home-check'"))[0].results[0];
+ok("a homeowner is stored as B2C, without a firm", r.status === 201 && home?.customer_type === "B2C" && home?.enquiry_type === "Homeowner" && home?.company === null, JSON.stringify(home));
 
 r = await post({ ...valid, website: "http://spam.example" }, { ip: "203.0.113.14" });
 ok("honeypot is accepted silently", r.status === 200, `status ${r.status}`);
