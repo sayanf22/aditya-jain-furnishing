@@ -10,14 +10,15 @@ import { PageHero } from "@/components/PageHero";
 import { RevealImage } from "@/components/RevealImage";
 import { GOOGLE_LISTING_URL, MAP_EMBED_URL, enquiryMessage, instagramLink, mapsLink, phoneLink, whatsappLink } from "@/lib/contact";
 import { contactFrom, getSettings, getSitePhotos } from "@/lib/content";
+import { pageMeta } from "@/lib/site";
 
 export const dynamic = "force-static";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description:
-    "Call, message or visit the Delta Furnishings showroom in Kirti Nagar, New Delhi, or send an enquiry for your home or a client's project.",
-};
+export const metadata: Metadata = pageMeta(
+  "/contact",
+  "Contact",
+  "Call, message or visit the Delta Furnishings showroom in Kirti Nagar, New Delhi, or send an enquiry about your furnishing requirements.",
+);
 
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });
 

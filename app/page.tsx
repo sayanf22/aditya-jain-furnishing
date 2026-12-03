@@ -13,9 +13,26 @@ import { QuickEnquiry } from "@/components/home/QuickEnquiry";
 import { RoomStudio } from "@/components/home/room/RoomStudio";
 import { Testimonials } from "@/components/home/Testimonials";
 import { whatsappLink } from "@/lib/contact";
+import type { Metadata } from "next";
 import { getHomeContent } from "@/lib/content";
+import { OG_IMAGE } from "@/lib/site";
 
 export const dynamic = "force-static";
+
+// The home page keeps the site-wide title and description (app/layout.tsx) and adds its own address.
+// openGraph is set in full because Next.js replaces a nested openGraph object rather than merging it.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "Delta Furnishings",
+    locale: "en_IN",
+    url: "/",
+    title: "Delta Furnishings | Fabrics & Home Furnishings, Kirti Nagar, New Delhi",
+    description: "Your destination for fabrics and home furnishings in Kirti Nagar, New Delhi.",
+    images: [OG_IMAGE],
+  },
+};
 
 export default async function Home() {
   const home = await getHomeContent();

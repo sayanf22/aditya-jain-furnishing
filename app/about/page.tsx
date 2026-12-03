@@ -17,17 +17,31 @@ import { ArrowRightIcon, ArrowUpRightIcon, MapPinIcon, PhoneIcon, WhatsAppIcon }
 import { Words } from "@/components/Words";
 import { enquiryMessage, mapsLink, phoneLink, whatsappLink } from "@/lib/contact";
 import { collectionCount, contactFrom, getCategories, getSettings, getSitePhotos, namesInText, sentenceCase } from "@/lib/content";
+import { pageMeta } from "@/lib/site";
 
 export const dynamic = "force-static";
 
 export async function generateMetadata(): Promise<Metadata> {
   const categories = await getCategories();
-  return {
-    title: "About Us",
-    description: `Delta Furnishings is a home furnishing showroom in Kirti Nagar, New Delhi: ${namesInText(categories)}, for homes and interior designers.`,
-  };
+  return pageMeta(
+    "/about",
+    "About Us",
+    `Delta Furnishings: fabrics and home furnishings in Kirti Nagar, New Delhi. ${sentenceCase(namesInText(categories))}, for homes, interior designers, architects, businesses and projects.`,
+  );
 }
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });
+
+// Wording from the client's copy document (section 1, "Who We Work With").
+const WORK_WITH = {
+  intro: "Furnishing solutions for homes, design professionals, businesses and projects.",
+  groups: [
+    { title: "Homeowners", text: "Furnishing fabrics, curtains and blinds, carpets, wallpapers, cushions and more to bring your home interiors together." },
+    { title: "Interior Designers & Architects", text: "A range of furnishing fabrics, textures and materials to support your design concepts and bring your clients’ visions to life." },
+    { title: "Furniture Manufacturers & Businesses", text: "Furnishing materials for furniture production, upholstery requirements and business needs, with options for different applications." },
+    { title: "Wholesalers & Bulk Buyers", text: "Furnishing products for bulk purchasing and trade requirements, with ready stock available for most products. Availability may vary by design." },
+    { title: "Residential & Commercial Projects", text: "Furnishing solutions for homes, offices, hospitality spaces and larger projects, tailored to different project requirements." },
+  ],
+} as const;
 
 // Large-screen columns for the collection tiles (full class names, so
 // Tailwind can find them). Six or more collections wrap onto a second row.
@@ -150,25 +164,23 @@ export default async function AboutPage() {
                 Who we work with
               </p>
               <h2 id="with-title" className="section-title mt-3" data-words>
-                <Words parts={["Homes and", { accent: "projects" }]} />
+                <Words parts={["Who We", { accent: "Work With" }]} />
               </h2>
+              <p className="mt-5 max-w-xl text-[1.02rem] leading-relaxed text-ink-soft" data-reveal style={delay(2)}>
+                {WORK_WITH.intro}
+              </p>
             </div>
-            <div className="mt-10 grid gap-4 sm:mt-12 md:grid-cols-2 lg:gap-6">
-              <div data-reveal style={delay(1)}><article className="about-card h-full rounded-[1.5rem] bg-ivory p-7 sm:p-9 lg:p-11">
-                <p className="text-[0.8rem] font-semibold tracking-[0.2em] text-terracotta tabular-nums">01</p>
-                <h3 className="mt-5 text-[1.5rem] leading-tight font-medium sm:text-[1.75rem]">For your home</h3>
-                <p className="mt-3 max-w-md text-[1rem] leading-relaxed text-ink-soft">
-                  Choose {names} for your own rooms.
-                </p>
-              </article></div>
-              <div data-reveal style={delay(2)}><article className="about-card h-full rounded-[1.5rem] bg-ivory p-7 sm:p-9 lg:p-11">
-                <p className="text-[0.8rem] font-semibold tracking-[0.2em] text-terracotta tabular-nums">02</p>
-                <h3 className="mt-5 text-[1.5rem] leading-tight font-medium sm:text-[1.75rem]">For interior designers and businesses</h3>
-                <p className="mt-3 max-w-md text-[1rem] leading-relaxed text-ink-soft">
-                  Enquiring for a client&apos;s project? Choose Business (B2B) in the enquiry form and add your firm&apos;s name.
-                </p>
-              </article></div>
-            </div>
+            <ol className="mt-10 grid gap-4 sm:mt-12 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+              {WORK_WITH.groups.map((g, i) => (
+                <li key={g.title} data-reveal style={delay(Math.min(i + 1, 5))}>
+                  <article className="about-card h-full rounded-[1.5rem] bg-ivory p-7 sm:p-9">
+                    <p className="text-[0.8rem] font-semibold tracking-[0.2em] text-terracotta tabular-nums">{String(i + 1).padStart(2, "0")}</p>
+                    <h3 className="mt-5 text-[1.35rem] leading-tight font-medium sm:text-[1.5rem]">{g.title}</h3>
+                    <p className="mt-3 text-[1rem] leading-relaxed text-ink-soft">{g.text}</p>
+                  </article>
+                </li>
+              ))}
+            </ol>
             <div className="mt-10" data-reveal style={delay(3)}>
               <a
                 href="/contact"

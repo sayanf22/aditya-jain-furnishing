@@ -8,7 +8,7 @@
 // one button, so nothing is ever drawn twice on top of itself. On phones
 // and tablets the cards sit in a swipe row with the subcategories shown.
 import type { CSSProperties } from "react";
-import { namesInText, sentenceCase, type Category } from "@/lib/content";
+import type { Category } from "@/lib/content";
 import { ArrowRightIcon } from "../icons";
 import { LiveImg } from "../LivePhoto";
 import { Words } from "../Words";
@@ -26,10 +26,14 @@ export function Categories({ categories }: { categories: Category[] }) {
       <div className="shell">
         <div className="text-center">
           <h2 id="categories-title" className="section-title" data-words>
-            <Words parts={["Browse", { accent: "by category" }]} />
+            <Words parts={["Browse", { accent: "by Category" }]} />
           </h2>
+          {/* The client's own wording (section 3, "Browse by Category"). */}
           <p className="mx-auto mt-4 max-w-xl text-[0.98rem] leading-relaxed text-muted" data-reveal style={{ ["--reveal-delay" as string]: 2 }}>
-            {sentenceCase(namesInText(categories))}.
+            Upholstery, curtains and blinds, carpets and mats, wallpapers, cushions, and laces and borders.
+          </p>
+          <p className="mx-auto mt-3 max-w-xl text-[0.98rem] leading-relaxed text-muted" data-reveal style={{ ["--reveal-delay" as string]: 3 }}>
+            For more designs, colours and furnishing options, visit our showroom in Kirti Nagar, New Delhi, and discover more in person.
           </p>
         </div>
 

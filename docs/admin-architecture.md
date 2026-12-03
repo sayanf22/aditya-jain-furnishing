@@ -83,7 +83,7 @@ Pages are pre-rendered, so their HTML holds the photos of the last build. To sho
 ## Security rules (all mandatory)
 
 Sessions (OWASP Session Management):
-- Cookie `__Host-delta_admin`: `Secure; HttpOnly; SameSite=Strict; Path=/`, no Domain, no `Max-Age` (ends with the browser). Value = 32 random bytes, base64url. Only SHA-256(token) is stored (`sessions.id`). New token on every sign-in (no fixation). Idle expiry 30 minutes, absolute expiry 12 hours. Sign-out deletes the row and clears the cookie. Password change, password reset, 2FA enable and 2FA disable issue a new session id and CSRF token and end every other session.
+- Cookie `__Host-delta_admin`: `Secure; HttpOnly; SameSite=Strict; Path=/`, no Domain, `Max-Age` = the absolute lifetime (12 hours), so a refresh or a phone browser being put away does not sign the owner out. Value = 32 random bytes, base64url. Only SHA-256(token) is stored (`sessions.id`). New token on every sign-in (no fixation). Idle expiry 2 hours, absolute expiry 12 hours. Sign-out deletes the row and clears the cookie. Password change, password reset, 2FA enable and 2FA disable issue a new session id and CSRF token and end every other session.
 - Every `/api/admin/*` response: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
 
 CSRF (OWASP CSRF Prevention):

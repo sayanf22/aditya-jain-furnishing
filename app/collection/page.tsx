@@ -9,16 +9,14 @@ import type { Metadata } from "next";
 import { CollectionMenu, CollectionSidebar, TypeCards } from "@/components/collection/CollectionParts";
 import { PageHero } from "@/components/PageHero";
 import { getCatalogue } from "@/lib/catalogue";
+import { pageMeta } from "@/lib/site";
 import { collectionCount, getSitePhotos, namesInText, sentenceCase } from "@/lib/content";
 
 export const dynamic = "force-static";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { categories } = await getCatalogue();
-  return {
-    title: "Collection",
-    description: `${sentenceCase(namesInText(categories))} at Delta Furnishings, Kirti Nagar, New Delhi.`,
-  };
+  return pageMeta("/collection", "Collection", `${sentenceCase(namesInText(categories))} at Delta Furnishings, Kirti Nagar, New Delhi.`);
 }
 
 const STEPS = ["Pick a collection", "Choose a type", "Tap a design to see it large, then enquire"];

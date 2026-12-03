@@ -11,7 +11,9 @@ import { fail, json, parse, readJson, text, type Rule } from "./http";
 import { newTotpSecret, otpauthUri, verifyTotp } from "./totp";
 
 export const COOKIE = "__Host-delta_admin";
-const IDLE_SECONDS = 30 * 60;
+// Signed out after 2 hours without any dashboard use (was 30 minutes: the owner was signed out while
+// editing and switching between the dashboard and the site). Still ends at most 12 hours after sign-in.
+const IDLE_SECONDS = 2 * 60 * 60;
 const ABSOLUTE_SECONDS = 12 * 60 * 60;
 const TOUCH_AFTER_SECONDS = 60;
 const RECOVERY_SECONDS = 15 * 60;
@@ -39,7 +41,10 @@ export function readCookie(header: string | null, name: string): string | null {
   return null;
 }
 
-const sessionCookie = (token: string) => `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`;
+// Max-Age = the session's absolute lifetime, so the browser keeps the cookie across a refresh, a
+// closed tab or a phone browser being put away (a cookie without Max-Age can be dropped then). The
+// server still ends the session on idle, absolute expiry and sign-out; the cookie never outlives it.
+const sessionCookie = (token: string, maxAge: number) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`;
 export const clearedCookie = () => `${COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`;
 
 // ------------------------------------------------------------------- CSRF
@@ -139,7 +144,7 @@ export async function startSession(c: Ctx, userId: number, mail: string, name: s
       .bind(id, userId, csrf, t, idle, absolute, await pseudonym(c.pepper, "ip", c.ip), ua, recovery ? 1 : 0),
   ]);
   const session: Session = { id, userId, email: mail, name, totpEnabled, recovery, csrf, createdAt: t, idleExpiresAt: idle, expiresAt: absolute };
-  return { cookie: sessionCookie(token), session };
+  return { cookie: sessionCookie(token, absolute - t), session };
 }
 
 export function meResponse(s: Session): MeResponse {

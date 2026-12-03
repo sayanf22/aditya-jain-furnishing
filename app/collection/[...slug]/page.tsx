@@ -23,6 +23,7 @@ import { WhatsAppIcon } from "@/components/icons";
 import { allPaths, findNode, getCatalogue, productsIn } from "@/lib/catalogue";
 import { whatsappLink } from "@/lib/contact";
 import { contactFrom, getSettings } from "@/lib/content";
+import { absoluteUrl, jsonLd, pageMeta } from "@/lib/site";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
@@ -40,10 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category, node } = found;
   // The page heading, with the collection after it on pages inside one ("Suede Upholstery Fabric | Upholstery").
   const title = node === category ? node.title : `${node.title} | ${category.name}`;
-  return {
-    title,
-    description: node.description ?? `${node.title} at Delta Furnishings, Kirti Nagar, New Delhi.`,
-  };
+  return pageMeta(node.href, title, node.description ?? `${node.title} at Delta Furnishings, Kirti Nagar, New Delhi.`);
 }
 
 export default async function CollectionNodePage({ params }: Props) {
@@ -72,9 +70,17 @@ export default async function CollectionNodePage({ params }: Props) {
   const enquiry = whatsappBase
     ? `${whatsappBase}?text=${encodeURIComponent(`Hello, I'd like to know more about ${node.trail.map((t) => t.name).join(" · ")} from your website.`)}`
     : null;
+  // The same trail as the visible breadcrumb, for search results (schema.org BreadcrumbList).
+  const crumbs = [{ name: "Collection", href: "/collection" }, ...node.trail];
+  const breadcrumbData = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((t, i) => ({ "@type": "ListItem", position: i + 1, name: t.name, item: absoluteUrl(t.href) })),
+  };
 
   return (
     <main className="shell pt-24 pb-20 sm:pt-28 lg:pt-32 lg:pb-28">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbData) }} />
       <div className="grid gap-8 lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:gap-14 xl:grid-cols-[17rem_minmax(0,1fr)] xl:gap-20">
         <CollectionSidebar categories={catalogue.categories} current={node.href} />
 

@@ -25,6 +25,7 @@ import { isAdminPath, withSecurityHeaders } from "../lib/server/headers";
 import { applyLiveImages, readLiveDelta, refreshLiveImagesIfStale } from "../lib/server/live-images";
 import { serveMedia } from "../lib/server/media";
 import { autoPublishIfDue } from "../lib/server/publish";
+import { REDIRECT_HOSTS, SITE_HOST, SITE_URL } from "../lib/site";
 import { handleApi } from "./api";
 
 /**
@@ -37,9 +38,29 @@ function isPageRequest(request: Request, pathname: string): boolean {
   return !pathname.slice(pathname.lastIndexOf("/") + 1).includes(".");
 }
 
+/**
+ * One public address for search engines (lib/site.ts): the bare domain and the old workers.dev address
+ * send visitors to https://www.deltafurnishings.com with a permanent redirect, and plain http goes to
+ * https. The API and the dashboard are left alone on workers.dev, so the site build (which reads the
+ * export from there) and an open dashboard keep working. Local addresses are never redirected.
+ */
+function canonicalRedirect(url: URL): Response | null {
+  const host = url.hostname;
+  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return null;
+  const onOldHost = REDIRECT_HOSTS.has(host);
+  const keepHere = host.endsWith(".workers.dev") && (url.pathname === "/api" || url.pathname.startsWith("/api/") || isAdminPath(url.pathname));
+  if ((onOldHost && !keepHere) || (host === SITE_HOST && url.protocol === "http:")) {
+    return new Response(null, { status: 301, headers: { Location: `${SITE_URL}${url.pathname}${url.search}`, "Cache-Control": "public, max-age=3600" } });
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const moved = canonicalRedirect(url);
+    if (moved) return moved;
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       return handleApi(request, env as unknown as AdminEnv, ctx, pathname);
     }

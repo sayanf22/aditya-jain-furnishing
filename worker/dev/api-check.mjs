@@ -238,7 +238,7 @@ r = await owner.api("POST", "/auth/2fa/enable", { code: "000000" });
 ok("2fa enable with a wrong code is refused", r.status === 400);
 r = await owner.api("POST", "/auth/2fa/enable", { code: totp(secret) });
 ok("2fa enable with the right code", r.status === 200, JSON.stringify(r.data));
-ok("2fa enable gives this device a new session cookie", r.set.some((s) => s.startsWith("__Host-delta_admin=") && !/Max-Age/.test(s)));
+ok("2fa enable gives this device a new session cookie that lasts as long as the session", r.set.some((s) => s.startsWith("__Host-delta_admin=") && /Max-Age=(4319\d|43200)\b/.test(s)), r.set.join(" | "));
 await owner.refreshCsrf();
 const dev3 = new Client(ip(28958));
 r = await dev3.api("POST", "/auth/login", { email: EMAIL, password: PASS1 });

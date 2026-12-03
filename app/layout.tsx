@@ -5,8 +5,9 @@ import { FloatingContact } from "@/components/FloatingContact";
 import { RevealObserver } from "@/components/RevealObserver";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { enquiryMessage, phoneLink, whatsappLink } from "@/lib/contact";
-import { contactFrom, getCategories, getSettings, namesInText } from "@/lib/content";
+import { GOOGLE_LISTING_URL, enquiryMessage, phoneLink, whatsappLink } from "@/lib/contact";
+import { contactFrom, getCategories, getSettings, namesInText, sentenceCase } from "@/lib/content";
+import { absoluteUrl, jsonLd, OG_IMAGE, SHOWROOM_GEO, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 // Self-hosted at build time by next/font: regular to semibold, upright only.
@@ -18,14 +19,33 @@ const instrument = Instrument_Sans({
   variable: "--font-instrument",
 });
 
+const SITE_DESCRIPTION = "Your destination for fabrics and home furnishings in Kirti Nagar, New Delhi.";
+
 export async function generateMetadata(): Promise<Metadata> {
   const categories = await getCategories();
+  const description = `${SITE_DESCRIPTION} ${sentenceCase(namesInText(categories))}. Enquire or call the showroom.`;
   return {
+    // Every page's canonical address and link previews use the one public host (lib/site.ts).
+    metadataBase: new URL(SITE_URL),
     title: {
-      default: "Delta Furnishings | Home Furnishing Showroom, Kirti Nagar, New Delhi",
+      default: "Delta Furnishings | Fabrics & Home Furnishings, Kirti Nagar, New Delhi",
       template: "%s | Delta Furnishings",
     },
-    description: `Delta Furnishings, Kirti Nagar, New Delhi: ${namesInText(categories)}. Enquire or call the showroom.`,
+    description,
+    applicationName: "Delta Furnishings",
+    // No canonical here: a child page would inherit it and point at the home page. Each page sets its own
+    // (pageMeta in lib/site.ts), with a matching link-preview address.
+    openGraph: {
+      type: "website",
+      siteName: "Delta Furnishings",
+      locale: "en_IN",
+      title: "Delta Furnishings | Fabrics & Home Furnishings, Kirti Nagar, New Delhi",
+      description,
+      images: [OG_IMAGE],
+    },
+    twitter: { card: "summary", title: "Delta Furnishings", description },
+    robots: { index: true, follow: true },
+    formatDetection: { telephone: false },
   };
 }
 
@@ -37,6 +57,34 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [settings, categories] = await Promise.all([getSettings(), getCategories()]);
   const contact = contactFrom(settings);
   const whatsapp = whatsappLink(contact, enquiryMessage(contact));
+  // Business details for search engines (schema.org HomeGoodsStore, a kind of LocalBusiness). Only facts
+  // the site already shows: name, address, phone, map position and the Google listing. No hours, prices
+  // or ratings (not confirmed by the client).
+  const business = {
+    "@context": "https://schema.org",
+    "@type": "HomeGoodsStore",
+    "@id": `${SITE_URL}/#business`,
+    name: contact.businessName,
+    legalName: contact.legalName,
+    url: SITE_URL,
+    logo: absoluteUrl("/brand/logo-color.webp"),
+    image: absoluteUrl("/brand/logo-color.webp"),
+    description: SITE_DESCRIPTION,
+    ...(contact.phone ? { telephone: contact.phone } : {}),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: contact.addressLine1,
+      addressLocality: "Kirti Nagar, New Delhi",
+      addressRegion: "Delhi",
+      postalCode: /\b\d{6}\b/.exec(contact.addressLine2)?.[0],
+      addressCountry: "IN",
+    },
+    geo: { "@type": "GeoCoordinates", ...SHOWROOM_GEO },
+    hasMap: GOOGLE_LISTING_URL,
+    sameAs: [GOOGLE_LISTING_URL, ...(contact.instagramHandle ? [`https://www.instagram.com/${contact.instagramHandle.replace(/^@/, "")}`] : [])],
+    ...(contact.gstin ? { taxID: contact.gstin } : {}),
+  };
+  const website = { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: SITE_URL, name: contact.businessName, inLanguage: "en-IN", publisher: { "@id": `${SITE_URL}/#business` } };
 
   return (
     // suppressHydrationWarning: the inline script below adds the "js" class
@@ -46,6 +94,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Marks that JavaScript runs, so scroll-reveal styles only apply then. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        {/* Structured data: plain data, not run as script, so the CSP hashes are not affected. */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd([business, website]) }} />
       </head>
       <body>
         <SiteHeader
