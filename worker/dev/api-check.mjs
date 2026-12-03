@@ -173,6 +173,13 @@ r = await anon.api("GET", "/auth/status");
 ok("status: setup closed after the first owner", r.data.setupRequired === false);
 r = await new Client(ip(28939)).api("POST", "/auth/setup", { setupCode: vars.SETUP_CODE, email: "second@example.com", password: PASS1 });
 ok("setup cannot run twice", r.status === 403 && r.data.error.code === "SETUP_CLOSED", JSON.stringify(r.data));
+for (const path of ["/auth/signup", "/auth/register", "/signup", "/register", "/users/signup"]) {
+  r = await new Client(ip(28940)).api("POST", path, { email: "stranger@example.com", password: PASS1 });
+  ok(`there is no sign-up: POST ${path} is not found`, r.status === 404 || r.status === 405, `${r.status}`);
+}
+r = await new Client(ip(28941)).api("POST", "/auth/code/request", { email: "stranger@example.com" });
+const accounts = await new Client(ip(28942)).api("GET", "/auth/status");
+ok("asking for a code with an unknown email makes no account", r.status === 200 && accounts.data.setupRequired === false, JSON.stringify(accounts.data));
 
 // ---- CSRF
 r = await owner.api("POST", "/categories", { name: "Nope" }, { noCsrf: true });
@@ -798,7 +805,14 @@ ok("password sign-in is unaffected by all of this", r.status === 200 && r.data.o
   const newId = r.data?.member?.id;
   ok("people: adding an email works and says they are waiting", r.status === 201 && r.data.member.email === NEWBIE && r.data.member.waiting === true && r.data.invited === true, r.text);
   const invite = await waitMail(NEWBIE, sinceAdd);
-  ok("people: the new person is emailed how to start (no password, no code)", !!invite && /Forgot password or first time/.test(invite.text) && !/\b\d{6}\b/.test(invite.text), invite?.text);
+  const inviteCode = invite ? codeOf(invite) : undefined;
+  ok("people: the new person is emailed a 6-digit sign-in code and how to use it (no password)", !!invite && !!inviteCode && /Forgot password or first time/.test(invite.text) && /24 hours/.test(invite.text) && !/password is/i.test(invite.text), invite?.text);
+  const inviteTry = fresh();
+  r = await inviteTry.api("POST", "/auth/code/verify", { email: NEWBIE, code: inviteCode ?? "000000" });
+  ok("people: that emailed code signs them in once (then they must choose a password)", r.status === 200, r.text);
+  r = await fresh().api("POST", "/auth/code/verify", { email: NEWBIE, code: inviteCode ?? "000000" });
+  ok("people: the same code cannot be used twice", r.status === 401, r.text);
+  clean();
   r = await boss.api("POST", "/users", { email: NEWBIE.toUpperCase() });
   ok("people: the same email again is refused", r.status === 409, r.text);
   r = await boss.api("POST", "/users", { email: "not-an-email" });

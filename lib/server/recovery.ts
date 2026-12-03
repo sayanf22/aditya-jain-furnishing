@@ -36,6 +36,22 @@ function newCode(): string {
 
 const hashCode = (c: Ctx, userId: number, value: string) => pseudonym(c.pepper, "email-code", `${userId}|${value}`);
 
+/**
+ * Makes a fresh code for one person (any older code of theirs is dropped) and returns it so the caller can
+ * email it. Used when the owner adds a person: that code lasts a day instead of 10 minutes, because the
+ * person may not read the mail at once. Same rules as above: random, only a keyed hash stored, single use, 5 tries.
+ */
+export async function issueCode(c: Ctx, userId: number, seconds = CODE_SECONDS): Promise<{ value: string; id: number }> {
+  const t = now();
+  const value = newCode();
+  const hash = await hashCode(c, userId, value);
+  const res = await c.env.AUTH_DB.batch([
+    c.env.AUTH_DB.prepare("DELETE FROM email_codes WHERE user_id = ?1").bind(userId),
+    c.env.AUTH_DB.prepare("INSERT INTO email_codes (user_id, code_hash, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(userId, hash, t, t + seconds),
+  ]);
+  return { value, id: res[1].meta.last_row_id };
+}
+
 export async function codeRequest(c: Ctx): Promise<Response> {
   checkSameOrigin(c.request);
   await limitByIp(c);

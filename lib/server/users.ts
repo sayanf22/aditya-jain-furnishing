@@ -2,9 +2,9 @@
 //   GET    /api/admin/users          -> { items: TeamMember[] }
 //   POST   /api/admin/users          { email, name? } -> { member, invited }
 //   DELETE /api/admin/users/:id      -> Ok
-// A new person is added with a password nobody knows (random, never shown). They open the
-// sign-in page, choose "Forgot password or first time?", enter their email, type the 6-digit
-// code that is emailed to them, and choose their own password: the same flow as a forgotten
+// A new person is added with a password nobody knows (random, never shown) and is emailed a 6-digit
+// sign-in code, valid for a day. They open the sign-in page, choose "Forgot password or first time?",
+// enter their email, type that code, and choose their own password: the same flow as a forgotten
 // password (./recovery.ts). So no password is ever sent or shared.
 import type { Ok, TeamMember } from "../admin-api";
 import { audit } from "./audit";
@@ -12,6 +12,7 @@ import { email } from "./auth";
 import type { Ctx } from "./context";
 import { PBKDF2_ITERATIONS, b64u, randomBytes } from "./crypto";
 import { inviteEmail, emailAvailable, sendEmail } from "./email";
+import { issueCode } from "./recovery";
 import { fail, idList, idParam, json, parse, readJson, text } from "./http";
 
 const MAX_PEOPLE = 10;
@@ -63,10 +64,12 @@ export async function addUser(c: Ctx): Promise<Response> {
   if (!res.meta.changes) throw fail(409, "EXISTS", "That email can already sign in.", "email");
   const row = await c.env.AUTH_DB.prepare(`SELECT ${COLS} FROM admin_users WHERE email = ?1`).bind(body.email).first<Row>();
   audit(c, "user.add", "user", row!.id, { email: body.email });
-  // Tell them how to start. If email is off or refused, the owner is told, and can pass the news on.
+  // Email them their first sign-in code and how to use it (valid a day). If email is off or refused, the owner is
+  // told, and the person can still ask for a code on the sign-in page.
   let invited = false;
   if (emailAvailable(c.env)) {
-    invited = await sendEmail(c.env, { to: row!.email, ...inviteEmail(new URL(c.request.url).origin, c.session!.name ?? c.session!.email), idempotencyKey: `invite-${row!.id}` });
+    const { value, id } = await issueCode(c, row!.id, 24 * 3600);
+    invited = await sendEmail(c.env, { to: row!.email, ...inviteEmail(new URL(c.request.url).origin, c.session!.name ?? c.session!.email, value), idempotencyKey: `invite-${row!.id}-${id}` });
   }
   return json({ member: toMember(row!, c.session!.userId), invited }, 201);
 }

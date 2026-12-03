@@ -59,7 +59,7 @@ function PeopleCard({ people }: { people: PeopleResource }) {
     try {
       const body: NewMember = { email: email.trim(), ...(name.trim() ? { name: name.trim() } : {}) };
       const made = await api.post<NewMemberResponse>("/users", body);
-      toast(made.invited ? "Added. We emailed them how to start." : "Added. Ask them to use “Forgot password or first time?” on the sign-in page.");
+      toast(made.invited ? "Added. We emailed them a sign-in code." : "Added. Ask them to use “Forgot password or first time?” on the sign-in page.");
       setEmail("");
       setName("");
       people.reload();
@@ -103,7 +103,7 @@ function PeopleCard({ people }: { people: PeopleResource }) {
         </ul>
       )}
       <form className="a-form a-people__add" onSubmit={add} noValidate>
-        <Field label="Add a person" error={form.field("email")} hint="They open the sign-in page, choose “Forgot password or first time?”, and set their own password.">
+        <Field label="Add a person" error={form.field("email")} hint="They are emailed a 6-digit code (valid 24 hours). With it they set their own password on the sign-in page. There is no sign-up: only people added here can sign in.">
           <TextInput type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="off" required />
         </Field>
         <Field label="Name (optional)" error={form.field("name")}>
