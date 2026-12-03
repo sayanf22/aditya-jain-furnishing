@@ -4,7 +4,10 @@
 //                         build's own code (lib/catalogue-core.ts), stores the ones that changed in D1
 //                         (live_images, stamped with the content version; two D1 queries in all), then
 //                         publishes the places that differ from this build as one small JSON object in
-//                         R2 (LIVE_OBJECT) before Save returns.
+//                         R2 (LIVE_OBJECT). The dashboard calls it right after such a save, in its own
+//                         request (POST /api/admin/live/refresh), so neither request nears the 10 ms CPU
+//                         limit; the R2 write is conditional on the ETag it read, so overlapping refreshes
+//                         never leave an older list.
 //   readLiveDelta()       on a page view: one R2 read of that object (usually a short "not changed"
 //                         answer, see lastRead). R2 is strongly consistent worldwide, so the next page
 //                         view anywhere sees the new list. Pages do not read D1: locally an R2 read
@@ -45,7 +48,7 @@ const text = (v: LiveValue | null) => (v ? JSON.stringify({ k: v.k, w: v.w, W: v
 /** Every photo place and its photo now. */
 function currentPhotos(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: ImgRow[], mediaRows: MediaRow[], siteRows: SiteImageRow[]): Map<string, LiveValue | null> {
   const media = buildMediaIndex(mediaRows);
-  const catalogue = build(cats, subs, prods, imgs, media);
+  const catalogue = build(cats, subs, prods, imgs, media, { sources: false });
   const out = new Map<string, LiveValue | null>();
   const walk = (n: CatalogueNode) => {
     out.set(n.place, n.imageValue);
@@ -57,6 +60,9 @@ function currentPhotos(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: I
   for (const { slot } of SITE_IMAGE_SLOTS) out.set(livePlace.site(slot), sitePhotoValue(slot, chosen.get(slot), media));
   return out;
 }
+
+/** The ETag of the list this Worker instance wrote last (see the publish step). */
+let lastPut: string | null = null;
 
 /** What the list object in R2 holds. */
 type Published = { built: number; version: number; places: LiveMap };
@@ -94,10 +100,13 @@ export async function refreshLiveImages(env: Pick<AdminEnv, "DB" | "MEDIA">): Pr
     // In the list when the photo changed after the version this build was made from.
     if ((isNew ? version : row.version) > BUILT_FROM) places[place] = value;
   }
-  const writes = [
-    // Places that no longer exist (deleted or hidden) are dropped, unless a newer refresh wrote them.
-    db.prepare("DELETE FROM live_images WHERE place NOT IN (SELECT value FROM json_each(?1)) AND version <= ?2").bind(JSON.stringify([...now.keys()]), version),
-  ];
+  const writes: D1PreparedStatement[] = [];
+  // Places that no longer exist (deleted or hidden) are dropped, unless a newer refresh wrote them.
+  if ([...before.keys()].some((place) => !now.has(place))) {
+    writes.push(
+      db.prepare("DELETE FROM live_images WHERE place NOT IN (SELECT value FROM json_each(?1)) AND version <= ?2").bind(JSON.stringify([...now.keys()]), version),
+    );
+  }
   if (changed.length > 0) {
     // One statement for all of them; an older refresh finishing late never overwrites a newer one.
     writes.unshift(
@@ -110,20 +119,37 @@ export async function refreshLiveImages(env: Pick<AdminEnv, "DB" | "MEDIA">): Pr
         .bind(JSON.stringify(changed), version),
     );
   }
+  // The version this refresh worked out. If the publish below does not finish, the list in R2 stays older
+  // than this and the scheduled run sees it (refreshLiveImagesIfStale). One D1 call for all writes.
+  writes.push(db.prepare("UPDATE content_state SET live_version = MAX(live_version, ?1) WHERE id = 1").bind(version));
   await db.batch(writes);
 
-  // Publish. A refresh made from older content than the list already there leaves it alone.
-  const head = await env.MEDIA.head(LIVE_OBJECT);
-  const there = Number(head?.customMetadata?.version ?? -1);
-  if (!(there > version && Number(head?.customMetadata?.built ?? -1) === BUILT_FROM)) {
-    const body: Published = { built: BUILT_FROM, version, places };
-    await env.MEDIA.put(LIVE_OBJECT, JSON.stringify(body), {
-      httpMetadata: { contentType: "application/json" },
-      customMetadata: { version: String(version), built: String(BUILT_FROM) },
-    });
+  // Publish. Every write is conditional on the ETag of the object it replaces, so two overlapping refreshes
+  // can never leave the older list behind: the loser reads again and compares versions. The first try uses
+  // the ETag this instance wrote last (no extra read in the usual case); our own last list is never newer.
+  const body: Published = { built: BUILT_FROM, version, places };
+  const options = { httpMetadata: { contentType: "application/json" }, customMetadata: { version: String(version), built: String(BUILT_FROM) } };
+  let published = false;
+  if (lastPut) {
+    const put = await env.MEDIA.put(LIVE_OBJECT, JSON.stringify(body), { ...options, onlyIf: { etagMatches: lastPut } });
+    if (put) {
+      lastPut = put.etag;
+      published = true;
+    }
   }
-  // Only now is this version live; until then the scheduled run tries again.
-  await db.prepare("UPDATE content_state SET live_version = MAX(live_version, ?1) WHERE id = 1").bind(version).run();
+  for (let attempt = 0; attempt < 4 && !published; attempt++) {
+    const head = await env.MEDIA.head(LIVE_OBJECT);
+    if (head && Number(head.customMetadata?.version ?? -1) > version && Number(head.customMetadata?.built ?? -1) === BUILT_FROM) {
+      published = true; // a newer list is already there
+      break;
+    }
+    const put = await env.MEDIA.put(LIVE_OBJECT, JSON.stringify(body), { ...options, ...(head ? { onlyIf: { etagMatches: head.etag } } : {}) });
+    if (put) {
+      lastPut = put.etag;
+      published = true;
+    }
+  }
+  if (!published) throw new Error("live list busy");
   return { version, changed: changed.length, published: Object.keys(places).length };
 }
 
@@ -138,7 +164,9 @@ export async function refreshLiveImagesIfStale(env: Pick<AdminEnv, "DB" | "MEDIA
   ]);
   if (!row) return "no-state";
   const otherBuild = head !== null && Number(head.customMetadata?.built ?? -1) !== BUILT_FROM;
-  if (row.live_version >= row.version && !otherBuild) return "current";
+  // A list older than the last worked-out version: that refresh's publish did not finish.
+  const behind = Number(head?.customMetadata?.version ?? -1) < row.live_version;
+  if (row.live_version >= row.version && !otherBuild && !behind) return "current";
   const { changed, published } = await refreshLiveImages(env);
   return `refreshed (${changed} changed, ${published} in the list)`;
 }

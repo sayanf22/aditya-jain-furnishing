@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { NO_PHOTO, SITE_IMAGE_SLOTS, isNoPhoto, isReplaceableSlot, type SiteImage, type SiteSettings } from "@/lib/admin-api";
 import { ApiFailure, api, asFailure } from "./api";
-import { PHOTO_SAVED } from "./format";
+import { photoSavedMessage } from "./format";
 import { useResource } from "./hooks";
 import { IconReplace, IconTrash } from "./icons";
 import { MediaPicker } from "./MediaPicker";
@@ -84,7 +84,7 @@ export function SiteScreen() {
         setDetailDraft({});
       }
       // Photos show on the website as soon as they are saved (details wait for the next publish).
-      toast(photos ? PHOTO_SAVED : "Saved");
+      toast(photos ? await photoSavedMessage() : "Saved");
       images.reload();
       settings.reload();
     } catch (error) {

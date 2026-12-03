@@ -126,11 +126,32 @@ function frames(p, top = 14) {
   });
   return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, top);
 }
+// BREAKDOWN=1: busy time per request by the frame on top of the stack. "Worker code" is the bundled Worker
+// (index.js); "binding client" is the D1/R2/rate-limit client code (cloudflare-internal:*); "binding call"
+// is the native fetch under it (locally this talks to the simulators in the same process).
+function breakdown(p, runs) {
+  const byId = new Map(p.nodes.map((n) => [n.id, n]));
+  const out = {};
+  p.samples.forEach((id, i) => {
+    const cf = byId.get(id).callFrame;
+    if (IDLE.has(cf.functionName)) return;
+    const kind = /cloudflare-internal/.test(cf.url)
+      ? "binding client"
+      : cf.url === "" && cf.functionName === "fetch"
+        ? "binding call"
+        : cf.url === ""
+          ? cf.functionName === "(garbage collector)" ? "garbage collector" : "other native"
+          : "Worker code";
+    out[kind] = (out[kind] ?? 0) + (p.timeDeltas[i] ?? 0) / 1000;
+  });
+  return Object.entries(out).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / runs).toFixed(2)} ms`).join(", ");
+}
 async function measure(fn, runs) {
   await send("Profiler.start");
   let status = 0;
   for (let i = 0; i < runs; i++) status = (await fn(i)).status;
   const { result } = await send("Profiler.stop");
+  if (process.env.BREAKDOWN) console.log(`      ${breakdown(result.profile, runs)}`);
   if (process.env.FRAMES) console.log(frames(result.profile).map(([k, v]) => `      ${(v / runs).toFixed(2)} ms  ${k}`).join("\n"));
   const s = split(result.profile);
   return { perRequest: busyMs(result.profile) / runs, appPerRequest: s.app / runs, status };
@@ -187,7 +208,12 @@ const cases = [
   ["GET /sessions", () => raw("GET", "/api/admin/sessions")],
   ["PATCH category (rename same)", () => raw("PATCH", `/api/admin/categories/${catIds[0]}`, { visible: true })],
   ["POST categories/reorder", () => raw("POST", "/api/admin/categories/reorder", { ids: catIds })],
-  ["PATCH category imageKey (live refresh)", (i) => raw("PATCH", `/api/admin/categories/${withDefault.id}`, { imageKey: i % 2 === 0 ? "none" : null })],
+  ["PATCH category imageKey (save only)", (i) => raw("PATCH", `/api/admin/categories/${withDefault.id}`, { imageKey: i % 2 === 0 ? "none" : null })],
+  ["POST /live/refresh (no change since)", () => raw("POST", "/api/admin/live/refresh")],
+  ["PATCH imageKey + POST /live/refresh", async (i) => {
+    await raw("PATCH", `/api/admin/categories/${withDefault.id}`, { imageKey: i % 2 === 0 ? "none" : null });
+    return raw("POST", "/api/admin/live/refresh");
+  }],
   [
     "POST /media (3 files, 1 MB total)",
     (i) => {
@@ -198,12 +224,19 @@ const cases = [
     },
   ],
 ];
+const measured = new Map();
 for (const [name, fn] of cases) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
   await fn(0); // warm-up (module load)
   const m = await measure(fn, RUNS);
   const own = Math.max(0, m.perRequest - baseline);
   console.log(`  ${name.padEnd(34)} status ${m.status}  measured ${m.perRequest.toFixed(2)} ms, own work ~ ${own.toFixed(2)} ms, Worker code only ${m.appPerRequest.toFixed(2)} ms`);
+  measured.set(name, m.perRequest);
+}
+// The refresh case runs two requests (the save, then the refresh): the refresh alone is the difference.
+if (measured.has("PATCH imageKey + POST /live/refresh") && measured.has("PATCH category imageKey (save only)")) {
+  const alone = measured.get("PATCH imageKey + POST /live/refresh") - measured.get("PATCH category imageKey (save only)");
+  console.log(`  ${"POST /live/refresh alone".padEnd(34)} measured ~ ${alone.toFixed(2)} ms, own work ~ ${Math.max(0, alone - baseline).toFixed(2)} ms`);
 }
 
 // Sign-in does the password hash: use a fresh address each time so the rate limit does not interfere.

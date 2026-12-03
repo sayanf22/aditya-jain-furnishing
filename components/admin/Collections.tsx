@@ -20,7 +20,7 @@ import {
   type TreeNode,
 } from "./catalogue-utils";
 import { FlipList } from "./FlipList";
-import { plural } from "./format";
+import { plural, refreshPhotos } from "./format";
 import { useResource } from "./hooks";
 import { IconChevron, IconDown, IconEye, IconEyeOff, IconPlus, IconUp } from "./icons";
 import { Photo } from "./Photo";
@@ -78,6 +78,7 @@ export function CollectionsScreen() {
     mutate((current) => ({ ...current, categories: patchNode(current.categories, node.kind, node.id, { visible }) }));
     try {
       await api.patch(`/${node.kind === "category" ? "categories" : "subcategories"}/${node.id}`, { visible });
+      await refreshPhotos();
     } catch (error) {
       toast(asFailure(error).message, "error");
       reload();
@@ -87,6 +88,7 @@ export function CollectionsScreen() {
   async function remove(node: TreeNode) {
     const path = node.kind === "category" ? "categories" : "subcategories";
     await api.del(`/${path}/${node.id}?confirm=${encodeURIComponent(node.name)}`);
+    await refreshPhotos();
     toast(`Deleted “${node.name}”`);
     reload();
   }

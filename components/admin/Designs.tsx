@@ -6,7 +6,7 @@ import type { AdminCategory, AdminProduct, Page } from "@/lib/admin-api";
 import { api, asFailure, query } from "./api";
 import { designPlaces, filterOptions } from "./catalogue-utils";
 import { DesignEditor } from "./DesignEditor";
-import { plural } from "./format";
+import { plural, refreshPhotos } from "./format";
 import { useDebounced, usePaged, useResource } from "./hooks";
 import { IconChevron, IconEye, IconEyeOff, IconPlus, IconSearch } from "./icons";
 import { Photo } from "./Photo";
@@ -49,6 +49,7 @@ export function DesignsScreen() {
     products.mutate((items) => items.map((item) => (item.id === product.id ? { ...item, visible } : item)));
     try {
       await api.patch(`/products/${product.id}`, { visible });
+      await refreshPhotos();
     } catch (error) {
       toast(asFailure(error).message, "error");
       products.reload();
@@ -173,6 +174,7 @@ export function DesignsScreen() {
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
             await api.del(`/products/${deleting.id}`);
+            await refreshPhotos();
             toast(`Deleted “${deleting.name}”`);
             refresh();
           }}
@@ -189,6 +191,7 @@ export function DesignsScreen() {
           onClose={() => setClearing(false)}
           onConfirm={async () => {
             const result = await api.del<{ removed: number }>("/products/sample");
+            await refreshPhotos();
             toast(`Removed ${plural(result.removed, "sample design")}`);
             refresh();
           }}

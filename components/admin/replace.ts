@@ -3,6 +3,7 @@
 // photo at the new one. Each step is one ordinary API call.
 import { isReplaceableSlot, type AdminCategory, type AdminProduct, MediaAsset, SiteImage } from "@/lib/admin-api";
 import { api } from "./api";
+import { refreshPhotos } from "./format";
 import type { AdminSubcategory } from "@/lib/admin-api";
 
 type Catalogue = { categories: AdminCategory[] };
@@ -51,5 +52,6 @@ export async function replaceEverywhere(old: MediaAsset, next: MediaAsset): Prom
     changed += 1;
   }
 
+  if (changed > 0) await refreshPhotos();
   return changed;
 }

@@ -127,12 +127,16 @@ function coverOf(first: ProductImage | undefined, media: MediaIndex): LiveValue 
   return { ...v, W: first.width > 0 ? first.width : v.W, H: first.height > 0 ? first.height : v.H };
 }
 
-export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: ImgRow[], mediaRows: MediaIndex | MediaRow[]): Catalogue {
+/**
+ * The catalogue with every photo. `sources: false` (the live photo refresh) skips the ready-for-<img>
+ * values (srcset strings), which only pages need; every place's photo (imageValue, cover) is the same.
+ */
+export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: ImgRow[], mediaRows: MediaIndex | MediaRow[], { sources = true } = {}): Catalogue {
   const media = Array.isArray(mediaRows) ? buildMediaIndex(mediaRows) : mediaRows;
   const imagesOf = new Map<number, ProductImage[]>();
   for (const i of imgs) {
     const list = imagesOf.get(i.product_id) ?? [];
-    list.push({ key: i.image_key, width: i.width, height: i.height, alt: i.alt, source: imageSource(i.image_key, media) });
+    list.push({ key: i.image_key, width: i.width, height: i.height, alt: i.alt, source: sources ? imageSource(i.image_key, media) : null });
     imagesOf.set(i.product_id, list);
   }
   const products: Catalogue["products"] = [];
@@ -171,7 +175,7 @@ export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: Im
       imageValue: null,
       image: null,
       heroKey: c.hero_image_key,
-      heroImage: imageSource(c.hero_image_key, media),
+      heroImage: sources ? imageSource(c.hero_image_key, media) : null,
       href: base,
       trail: [{ name: c.name, href: base }],
       children: [],
@@ -232,7 +236,7 @@ export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: Im
 
   const setImage = (n: CatalogueNode) => {
     n.imageValue = liveValueOf(n.imageKey, media);
-    n.image = n.imageValue && sourceFor(n.imageValue);
+    n.image = sources && n.imageValue ? sourceFor(n.imageValue) : null;
   };
   // Counts and cover photos, bottom up.
   const finish = (n: CatalogueNode, own: (pid: number | null) => boolean) => {

@@ -64,6 +64,10 @@ async function papi(page, method, path, body) {
       } catch {
         /* empty */
       }
+      // Like the dashboard: after a photo change, put the photos on the website (own request).
+      if (method !== "GET" && /^\/(categories|subcategories|products|site\/images)(\/|$)/.test(path)) {
+        await fetch("/api/admin/live/refresh", { method: "POST", headers: { "X-CSRF-Token": me.csrf } });
+      }
       return { status: res.status, data };
     },
     { method, path, body },
@@ -94,7 +98,10 @@ async function saveSheet(page, sheet) {
 async function saveBar(page) {
   await page.locator(".a-savebar").getByRole("button", { name: "Save", exact: true }).click();
   await page.locator(".a-savebar.is-visible").waitFor({ state: "hidden", timeout: 20000 });
-  ok("the Site page saved, with a Saved message", await page.locator(".a-toast", { hasText: "Saved" }).last().isVisible());
+  // The message comes after the photos were put on the website (own request), so wait for it.
+  const siteToast = page.locator(".a-toast", { hasText: "Saved" }).last();
+  await siteToast.waitFor({ timeout: 15000 }).catch(() => {});
+  ok("the Site page saved, with a Saved message", await siteToast.isVisible());
 }
 /** Uploads a file in the open photo picker; a single-photo picker hands it back and closes by itself. */
 async function uploadInPicker(page, file) {
@@ -395,6 +402,38 @@ async function run(browser, vp) {
       await c.close();
     }
   }
+
+  // ---- concurrent refreshes never leave an older list: the listed version equals the newest content version
+  await page.goto(`${BASE}/admin`);
+  const burst = await page.evaluate(async () => {
+    const meRes = await fetch("/api/admin/me");
+    if (!meRes.ok) return [`me ${meRes.status}`];
+    const me = await meRes.json();
+    const go = () => fetch("/api/admin/live/refresh", { method: "POST", headers: { "X-CSRF-Token": me.csrf } }).then((r) => r.status);
+    return Promise.all([go(), go(), go(), go()]);
+  });
+  ok("four overlapping refreshes all succeed", burst.every((s) => s === 200), burst.join(","));
+  // Two saves at once (a card and a site place), each followed by its refresh, also at once: the list left in R2
+  // is the one for the newest content version and holds both photos.
+  const both = await page.evaluate(
+    async ({ catId }) => {
+      const me = await (await fetch("/api/admin/me")).json();
+      const h = { "X-CSRF-Token": me.csrf, "Content-Type": "application/json" };
+      const save = (method, path, body) =>
+        fetch(`/api/admin${path}`, { method, headers: h, body: JSON.stringify(body) }).then(() => fetch("/api/admin/live/refresh", { method: "POST", headers: h }).then((r) => r.status));
+      return Promise.all([save("PATCH", `/categories/${catId}`, { imageKey: "none" }), save("PUT", "/site/images/about.story", { mediaKey: "none" })]);
+    },
+    { catId: cat.id },
+  );
+  const contentVersion = JSON.parse(
+    execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--json", "--command", `"SELECT version FROM content_state WHERE id = 1"`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: true }),
+  )[0].results[0].version;
+  const listed = JSON.parse(execFileSync("npx", ["wrangler", "r2", "object", "get", "delta-furnishings-media/live/images.json", "--local", "--pipe"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: true }));
+  ok(
+    "two concurrent saves: the list in R2 is for the newest content version and has both changes",
+    both.every((s) => s === 200) && listed.version === contentVersion && listed.places[`c${cat.id}`] === null && listed.places["site:about.story"] === null,
+    JSON.stringify({ both, contentVersion, version: listed.version }),
+  );
 
   // ---- put everything back
   await papi(page, "PATCH", `/categories/${cat.id}`, { imageKey: start.card });

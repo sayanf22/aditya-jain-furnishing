@@ -26,11 +26,20 @@ function route(method: string, pattern: string, handler: Handler, open = false):
 }
 
 /**
- * Changes that can change a photo on the website: collections, types, designs (their photos, order,
- * visibility) and site places. Library changes cannot (a photo in use cannot be deleted), so an upload
- * does no extra work.
+ * Puts the photos saved so far on the website. The dashboard calls this once after a save that can change
+ * a photo (collections, types, designs, site places), in its own request so the save itself stays small
+ * on the Free plan's 10 ms CPU limit. If the call fails the save still stands and the scheduled run
+ * redoes it within 3 minutes (content_state.live_version is behind); the dashboard says so.
  */
-const PHOTO_ROUTES = /^\/(categories|subcategories|products|site\/images)(\/|$)/;
+async function refreshPhotos(c: Ctx) {
+  try {
+    const r = await refreshLiveImages(c.env);
+    return { live: true, ...r };
+  } catch (e) {
+    console.error("live images refresh failed", e instanceof Error ? e.message : "unknown");
+    throw fail(503, "LIVE_REFRESH", "The photo was saved, but it is not on the website yet. It will be within a few minutes.");
+  }
+}
 
 /** What a recovery session (opened by an emailed code) may call. */
 const RECOVERY_ROUTES = new Set(["GET /me", "POST /auth/logout", "POST /auth/password/reset"]);
@@ -93,6 +102,7 @@ const ROUTES: Route[] = [
   route("PATCH", "/enquiries/:id", enquiries.updateEnquiry),
   route("DELETE", "/enquiries/:id", enquiries.deleteEnquiry),
 
+  route("POST", "/live/refresh", refreshPhotos),
   route("GET", "/publish", publish.getPublishStatus),
   route("POST", "/publish", publish.requestPublish),
 
@@ -146,15 +156,6 @@ export async function handleAdmin(request: Request, env: AdminEnv, exec: Executi
     }
 
     const result = await hit.r.handler(c);
-    if (method !== "GET" && PHOTO_ROUTES.test(subPath)) {
-      // The new photo is live on the website when Save returns. If this fails the save still stands:
-      // the scheduled run redoes the refresh (content_state.live_version is behind).
-      try {
-        await refreshLiveImages(env);
-      } catch (e) {
-        console.error("live images refresh failed", e instanceof Error ? e.name : "unknown");
-      }
-    }
     const res = result instanceof Response ? withApiHeaders(result) : json(result);
     return head ? new Response(null, res) : res;
   } catch (e) {

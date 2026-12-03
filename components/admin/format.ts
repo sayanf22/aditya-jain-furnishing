@@ -1,7 +1,27 @@
 // Small text helpers for dates, sizes and counts.
+import { api } from "./api";
 
 /** Toast after a save that changed a photo: photos are on the website as soon as they are saved. */
 export const PHOTO_SAVED = "Saved. The new photo is on the website now.";
+export const PHOTO_SAVED_LATER = "Saved. The photo will be on the website within a few minutes.";
+
+/**
+ * After a save that changed a photo: puts the photos on the website (own request) and returns the toast
+ * text that matches what happened.
+ */
+export async function photoSavedMessage(): Promise<string> {
+  return (await refreshPhotos()) ? PHOTO_SAVED : PHOTO_SAVED_LATER;
+}
+
+/** Puts the saved photos on the website. False when that did not finish (the scheduled run redoes it within 3 minutes). */
+export async function refreshPhotos(): Promise<boolean> {
+  try {
+    await api.post("/live/refresh");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;

@@ -67,7 +67,13 @@ export default {
   // Every 3 minutes (wrangler.jsonc triggers.crons): publish saved dashboard changes once editing has stopped,
   // and redo a photo refresh that a save could not finish.
   async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(autoPublishIfDue(env as unknown as AdminEnv).catch((e) => console.error("auto publish error", e instanceof Error ? e.name : "unknown")));
-    ctx.waitUntil(refreshLiveImagesIfStale(env as unknown as AdminEnv).catch((e) => console.error("live images refresh error", e instanceof Error ? e.name : "unknown")));
+    // One after the other: the publish (small) is sent before the photo refresh does its larger work, so
+    // even if the refresh ever ran out of CPU the publish has already gone out.
+    ctx.waitUntil(
+      (async () => {
+        await autoPublishIfDue(env as unknown as AdminEnv).catch((e) => console.error("auto publish error", e instanceof Error ? e.name : "unknown"));
+        await refreshLiveImagesIfStale(env as unknown as AdminEnv).catch((e) => console.error("live images refresh error", e instanceof Error ? e.name : "unknown"));
+      })(),
+    );
   },
 } satisfies ExportedHandler<CloudflareEnv>;
