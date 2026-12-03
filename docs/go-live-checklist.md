@@ -8,7 +8,7 @@ Run from the repository root after `git pull`. `list` shows what is still pendin
 
 | Order | Binding | Live database | Files (in order) |
 |---|---|---|---|
-| 1 | `DB` | `aditya-jain-furnishing-db` | `migrations/0001_init.sql`, `0002_seed_catalogue.sql`, `0003_business_settings.sql`, `0004_looks_and_enquiry_fields.sql`, `0005_interactive_room.sql`, `0006_contact_number.sql`, `0007_catalogue_v2.sql`, `0008_catalogue_descriptions.sql`, `0009_admin_content.sql`, `0010_fixed_heroes.sql` (new this round) |
+| 1 | `DB` | `aditya-jain-furnishing-db` | `migrations/0001_init.sql`, `0002_seed_catalogue.sql`, `0003_business_settings.sql`, `0004_looks_and_enquiry_fields.sql`, `0005_interactive_room.sql`, `0006_contact_number.sql`, `0007_catalogue_v2.sql`, `0008_catalogue_descriptions.sql`, `0009_admin_content.sql`, `0010_fixed_heroes.sql`, `0011_client_catalogue_update.sql`, `0012_dimouts_rename.sql`, `0013_client_collection_copy.sql`, `0014_live_images.sql` (live photos: apply **before** pushing the code that uses it) |
 | 2 | `AUTH_DB` | `delta-auth-db` | `migrations-auth/0001_auth.sql`, `0002_email_codes.sql` (new this round) |
 | 3 | `ENQ_DB` | `delta-enquiries-db` | `migrations-enquiries/0001_enquiries.sql` |
 | 4 | `AUDIT_DB` | `delta-audit-db` | `migrations-audit/0001_audit.sql` |
@@ -22,6 +22,7 @@ foreach ($db in 'DB','AUTH_DB','ENQ_DB','AUDIT_DB') {
 
 - [ ] `migrations list` shows nothing pending for all four afterwards.
 - [ ] `0010_fixed_heroes.sql` only deletes saved hero replacements (`site_images` rows for `home.hero.*`, `collection.hero`, `about.hero`, `contact.hero`) and clears uploaded `categories.hero_image_key`. Their photos stay in R2 until step 4's sweep.
+- [ ] `0014_live_images.sql` adds the `live_images` table and `content_state.live_version` for photos that show at once after Save. It changes no content. The list of changed photos itself is an object `live/images.json` in the existing `MEDIA` bucket, written by the Worker; nothing to create by hand. After the first deploy, change one card photo and load the Home page in a private window: the new photo shows straight away.
 - [ ] Never edit a migration file that has been applied. Add a new numbered file instead.
 
 ## 2. Secrets and variables

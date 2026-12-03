@@ -273,6 +273,12 @@ address {
   transform: translate3d(-50%, 0, 0);
   transition: transform 1.2s var(--ease-out-soft);
 }
+/* A card is dark with no photo and stone behind a photo. Decided by the photo
+   itself (it is always in the markup, hidden when there is none), so the
+   colour is right when the Worker swaps a photo saved since the build. */
+.cat-card:has(> img.cat-img:not([hidden])) {
+  background-color: var(--color-stone);
+}
 .cat-shade {
   opacity: 0;
   transition: opacity 0.5s ease;
@@ -813,6 +819,11 @@ address {
 }
 .js .img-reveal[data-reveal]:not([data-shown]) .img-reveal-inner {
   transform: scale(1.18);
+}
+/* A photo area that is left out entirely when its place has no photo (the
+   Contact showroom card): the placeholder showing means there is none. */
+.live-hide-empty:has(> [data-live-empty]:not([hidden])) {
+  display: none;
 }
 
 @supports (animation-timeline: scroll()) {

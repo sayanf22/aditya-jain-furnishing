@@ -56,6 +56,7 @@ export default async function AboutPage() {
         <div className="shell grid items-center gap-12 lg:grid-cols-[0.9fr_1fr] lg:gap-20 xl:gap-28">
           <RevealImage
             image={photos("about.story").image}
+            place={photos("about.story").place}
             alt={photos("about.story").alt ?? "Fabric swatches being looked through"}
             sizes="(min-width: 1024px) 42vw, 100vw"
             className="aspect-[4/5] rounded-[1.75rem] lg:rounded-[2.25rem]"
@@ -117,6 +118,7 @@ export default async function AboutPage() {
                   <a href={c.href} className="about-tile group block">
                     <RevealImage
                       image={c.image}
+                      place={c.place}
                       alt=""
                       sizes="(min-width: 1024px) 19vw, (min-width: 640px) 31vw, 50vw"
                       className={`rounded-[1.25rem] lg:rounded-[1.5rem] ${i === categories.length - 1 && categories.length % 2 === 1 ? "aspect-[2/1] sm:aspect-[4/5]" : "aspect-[4/5]"}`}
@@ -185,6 +187,7 @@ export default async function AboutPage() {
         <div className="shell grid items-center gap-12 lg:grid-cols-[1.15fr_1fr] lg:gap-20 xl:gap-28">
           <RevealImage
             image={photos("about.showroom").image}
+            place={photos("about.showroom").place}
             alt={photos("about.showroom").alt ?? "Inside a furnished room"}
             sizes="(min-width: 1024px) 52vw, 100vw"
             className="aspect-[4/3] rounded-[1.75rem] lg:order-2 lg:rounded-[2.25rem]"
@@ -232,6 +235,7 @@ export default async function AboutPage() {
         <div className="relative isolate mx-auto max-w-[108rem] overflow-hidden rounded-[2rem] text-white lg:rounded-[2.5rem]">
           <RevealImage
             image={photos("about.band").image}
+            place={photos("about.band").place}
             alt={photos("about.band").alt ?? ""}
             sizes="100vw"
             className="absolute! inset-0 -z-10 h-full w-full"

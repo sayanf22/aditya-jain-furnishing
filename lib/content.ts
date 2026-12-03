@@ -2,9 +2,10 @@
 // (they are pre-rendered), so visitors never wait on the database.
 // Collections come from lib/catalogue.ts, the single place that reads them.
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { NO_PHOTO, defaultFor, isReplaceableSlot } from "./admin-api";
-import { getCatalogue, getMediaIndex } from "./catalogue";
+import { isReplaceableSlot } from "./admin-api";
+import { SITE_IMAGES_SQL, getCatalogue, getMediaIndex, sitePhotoValue, type SiteImageRow } from "./catalogue";
 import type { ContactInfo } from "./contact";
+import { livePlace, sourceFor } from "./live-images";
 import { imageSource, type ImageSource } from "./media";
 
 async function db() {
@@ -20,6 +21,8 @@ export type Category = {
   href: string;
   tagline: string | null;
   image: ImageSource | null;
+  /** Live photo place of its card (lib/live-images.ts). */
+  place: string;
   /** First level of types inside it. */
   subcategories: Subcategory[];
 };
@@ -96,6 +99,7 @@ export async function getCategories(): Promise<Category[]> {
     href: c.href,
     tagline: c.tagline,
     image: c.image,
+    place: c.place,
     subcategories: c.children.map((s) => ({ id: s.id, slug: s.slug, name: s.name, href: s.href })),
   }));
 }
@@ -108,8 +112,8 @@ export async function getCategories(): Promise<Category[]> {
 //     back to the default.
 //   - Heroes (page headers): fixed, static photos below. site_images is never
 //     read for them, so no database row can change a hero.
-// The Home slides follow the first collections: each uses its collection's
-// header photo.
+// The Home slides follow the first collections (title and link), with fixed
+// photos: never a card photo, so a card upload never changes the hero.
 
 const HERO_PHOTOS: Record<string, string> = {
   "collection.hero": "demo/sc-collection",
@@ -118,22 +122,20 @@ const HERO_PHOTOS: Record<string, string> = {
 };
 const HOME_SLIDES = 3;
 
-export type SitePhoto = { image: ImageSource | null; alt: string | null };
+/** `place` is set for replaceable places only: their photo can change without a rebuild (lib/live-images.ts). */
+export type SitePhoto = { image: ImageSource | null; alt: string | null; place?: string };
 export type SitePhotos = (slot: string) => SitePhoto;
 
 async function loadSitePhotos(): Promise<SitePhotos> {
   const database = await db();
-  const [rows, media] = await Promise.all([
-    database.prepare("SELECT slot, media_key, alt FROM site_images WHERE media_key IS NOT NULL").all<{ slot: string; media_key: string; alt: string | null }>(),
-    getMediaIndex(),
-  ]);
+  const [rows, media] = await Promise.all([database.prepare(SITE_IMAGES_SQL).all<SiteImageRow>(), getMediaIndex()]);
   const chosen = new Map(rows.results.filter((r) => isReplaceableSlot(r.slot)).map((r) => [r.slot, r]));
   return (slot) => {
     if (!isReplaceableSlot(slot)) return { image: imageSource(HERO_PHOTOS[slot], media), alt: null };
     const row = chosen.get(slot);
     // "none": the owner chose to hide this place's default photo, so there is no photo at all.
-    const image = row?.media_key === NO_PHOTO ? null : (row && imageSource(row.media_key, media)) || imageSource(defaultFor(slot), media);
-    return { image, alt: row?.alt ?? null };
+    const value = sitePhotoValue(slot, row, media);
+    return { image: value && sourceFor(value), alt: row?.alt ?? null, place: livePlace.site(slot) };
   };
 }
 
@@ -158,7 +160,6 @@ async function getHeroSlides(categories: Category[], settings: Record<string, st
     const image =
       imageSource(text?.image, media) ??
       own?.heroImage ??
-      category.image ??
       imageSource(HOME_SLIDE_PHOTOS[i % HOME_SLIDE_PHOTOS.length], media);
     if (!image) continue;
     slides.push({

@@ -1,5 +1,8 @@
 // Small text helpers for dates, sizes and counts.
 
+/** Toast after a save that changed a photo: photos are on the website as soon as they are saved. */
+export const PHOTO_SAVED = "Saved. The new photo is on the website now.";
+
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }

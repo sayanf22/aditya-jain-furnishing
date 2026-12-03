@@ -10,17 +10,13 @@
 //                read once and pass in as a MediaIndex.
 //
 // This file has no server-only imports, so client components can use it.
-import demoSizes from "@/public/demo/sizes.json";
+import demoSizes from "../public/demo/sizes.json";
+import { sourceFor, type ImageSource, type LiveValue } from "./live-images";
+
+export type { ImageSource };
 
 type SizeInfo = { widths: number[]; aspect: [number, number] };
 const DEMO = demoSizes as unknown as Record<string, SizeInfo>;
-
-export type ImageSource = {
-  src: string;
-  srcSet: string;
-  width: number;
-  height: number;
-};
 
 /** Sizes a default photo (demo/<name>) has in public/demo/, smallest first; empty if unknown. */
 export function demoWidths(key: string): number[] {
@@ -47,23 +43,13 @@ export function buildMediaIndex(rows: MediaRow[]): MediaIndex {
   return index;
 }
 
-/** The middle size is the default src, for browsers that ignore srcset. */
-function sourceFrom(base: string, widths: number[], width: number, height: number): ImageSource {
-  const fallback = widths[Math.min(1, widths.length - 1)];
-  return {
-    src: `${base}-${fallback}.webp`,
-    srcSet: widths.map((w) => `${base}-${w}.webp ${w}w`).join(", "),
-    width,
-    height,
-  };
-}
-
 /**
- * `media` is only needed for uploaded photos (m/<hash>). A key that can't be
- * resolved gives null, so the page leaves the photo out instead of showing a
- * broken image.
+ * The photo of a key as a LiveValue (key, widths, shape): what pages and the
+ * live photo list (lib/live-images.ts) both use. `media` is only needed for
+ * uploaded photos (m/<hash>). A key that can't be resolved gives null, so the
+ * page leaves the photo out instead of showing a broken image.
  */
-export function imageSource(key: string | null | undefined, media?: MediaIndex): ImageSource | null {
+export function liveValueOf(key: string | null | undefined, media?: MediaIndex): LiveValue | null {
   if (!key) return null;
   if (key.startsWith("demo/")) {
     const name = key.slice("demo/".length);
@@ -72,10 +58,16 @@ export function imageSource(key: string | null | undefined, media?: MediaIndex):
     const [aw, ah] = info.aspect;
     const widths = [...info.widths].sort((a, b) => a - b);
     const largest = widths[widths.length - 1];
-    return sourceFrom(`/demo/${name}`, widths, largest, Math.round((largest * ah) / aw));
+    return { k: `demo/${name}`, w: widths, W: largest, H: Math.round((largest * ah) / aw) };
   }
   const hash = UPLOADED_KEY.exec(key)?.[1];
   const info = hash ? media?.get(key) : undefined;
   if (!hash || !info) return null;
-  return sourceFrom(`/m/${hash}`, info.widths, info.width, info.height);
+  return { k: key, w: info.widths, W: info.width, H: info.height };
+}
+
+/** The <img> values for a key, or null (see liveValueOf). */
+export function imageSource(key: string | null | undefined, media?: MediaIndex): ImageSource | null {
+  const v = liveValueOf(key, media);
+  return v && sourceFor(v);
 }

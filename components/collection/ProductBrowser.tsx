@@ -11,13 +11,22 @@
 // a photo that isn't 4:5 sits whole in its frame over a blurred copy of
 // itself. Image URLs are worked out on the server and passed in, so the
 // image size list doesn't ship to the browser.
+//
+// Each design's photo is a live photo place (lib/live-images.ts): the
+// placeholder, the blurred copy and the photo are always in the markup and
+// switched with `hidden`, so a photo saved since the build shows at once,
+// in the cards and in the viewer.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { fitsFrame, resolveLive, type ImageSource } from "@/lib/live-images";
 import { PhotoPlaceholder } from "../PhotoPlaceholder";
+import { useLiveMap } from "../useLiveImages";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, SearchIcon, WhatsAppIcon } from "../icons";
 
-export type BrowserImage = { src: string; srcSet: string; width: number; height: number; alt: string };
+export type BrowserImage = ImageSource;
 export type BrowserProduct = {
   id: number;
+  /** Live photo place of its main photo. */
+  place: string;
   name: string;
   description: string | null;
   /** e.g. "Curtains · Sheer · Organza" */
@@ -26,7 +35,9 @@ export type BrowserProduct = {
   href: string;
   collection: string;
   group: number | null;
+  /** The main photo as built into the page. */
   image: BrowserImage | null;
+  photoAlt: string;
 };
 type Props = {
   products: BrowserProduct[];
@@ -39,12 +50,13 @@ type Props = {
   headingId: string;
 };
 
-const FRAME = 4 / 5;
 /** Cards shown at first, and added by each "Show more". */
 const PAGE = 12;
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function ProductBrowser({ products, groups, allLabel, whatsappBase, showCollection = false, headingId }: Props) {
+  const live = useLiveMap();
+  const photo = (p: BrowserProduct) => resolveLive(live, p.place, p.image);
   const [group, setGroup] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -211,7 +223,14 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
           {shown.slice(0, visible).map((p, i) => (
             <li key={p.id} className="product-in" style={{ ["--i" as string]: Math.min(i % PAGE, 11) } as CSSProperties}>
               <button type="button" onClick={(e) => show(p.id, e.currentTarget.querySelector<HTMLElement>(".product-frame"))} className="product-card group block w-full text-left">
-                <ProductFrame image={p.image} sizes="(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 48vw" className="product-frame rounded-[1.1rem] sm:rounded-[1.35rem]" hover />
+                <ProductFrame
+                  place={p.place}
+                  image={photo(p)}
+                  alt={p.photoAlt}
+                  sizes="(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 48vw"
+                  className="product-frame rounded-[1.1rem] sm:rounded-[1.35rem]"
+                  hover
+                />
                 <span className="mt-3.5 block px-0.5">
                   <span className="block text-[0.95rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.02rem]">{p.name}</span>
                   {(showCollection || p.trail) && (
@@ -295,7 +314,9 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
                   className={`block w-full ${zoom ? "cursor-zoom-out" : "cursor-zoom-in"}`}
                 >
                   <ProductFrame
-                    image={open.image}
+                    place={open.place}
+                    image={photo(open)}
+                    alt={open.photoAlt}
                     sizes="(min-width: 768px) 40rem, 100vw"
                     className="rounded-[1.25rem]"
                     eager
@@ -371,45 +392,56 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
  * of itself, never cropped.
  */
 function ProductFrame({
+  place,
   image,
+  alt,
   sizes,
   className = "",
   hover = false,
   eager = false,
   zoom = null,
 }: {
+  place: string;
   image: BrowserImage | null;
+  alt: string;
   sizes: string;
   className?: string;
   hover?: boolean;
   eager?: boolean;
   zoom?: { x: number; y: number } | null;
 }) {
-  const fits = image ? Math.abs(image.width / image.height - FRAME) < 0.02 : true;
+  const fits = image ? fitsFrame(image.width, image.height) : true;
+  const loading = eager ? "eager" : "lazy";
+  // The same three elements with or without a photo (see the top of this file).
   return (
     <span className={`relative block aspect-[4/5] overflow-hidden bg-stone ${className}`}>
-      {!image && <PhotoPlaceholder />}
-      {image && (
-        <>
-          {!fits && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={image.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl" />
-          )}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={image.src}
-            srcSet={image.srcSet}
-            sizes={sizes}
-            width={image.width}
-            height={image.height}
-            alt={image.alt}
-            loading={eager ? "eager" : "lazy"}
-            decoding="async"
-            className={`absolute inset-0 h-full w-full ${fits ? "object-cover" : "object-contain"} ${hover ? "product-img" : "transition-transform duration-500 ease-out"}`}
-            style={zoom ? { transform: "scale(2.2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
-          />
-        </>
-      )}
+      <PhotoPlaceholder data-live-empty={place} hidden={!!image} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        data-live-bg={place}
+        src={image && !fits ? image.src : undefined}
+        hidden={!image || fits}
+        alt=""
+        aria-hidden="true"
+        loading={loading}
+        className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        data-live={place}
+        data-fit={fits ? "cover" : "contain"}
+        src={image?.src}
+        srcSet={image?.srcSet}
+        sizes={sizes}
+        width={image?.width}
+        height={image?.height}
+        hidden={!image}
+        alt={alt}
+        loading={loading}
+        decoding="async"
+        className={`absolute inset-0 h-full w-full object-cover data-[fit=contain]:object-contain ${hover ? "product-img" : "transition-transform duration-500 ease-out"}`}
+        style={zoom ? { transform: "scale(2.2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
+      />
     </span>
   );
 }

@@ -14,6 +14,7 @@ import * as publish from "../lib/server/publish";
 import * as site from "../lib/server/site";
 import * as users from "../lib/server/users";
 import { listAudit } from "../lib/server/audit";
+import { refreshLiveImages } from "../lib/server/live-images";
 import { secretOk } from "../lib/server/crypto";
 
 type Handler = (c: Ctx) => Promise<unknown>;
@@ -23,6 +24,13 @@ type Route = { method: string; re: RegExp; handler: Handler; open: boolean };
 function route(method: string, pattern: string, handler: Handler, open = false): Route {
   return { method, re: new RegExp(`^${pattern.replace(/:\w+/g, "([^/]+)")}$`), handler, open };
 }
+
+/**
+ * Changes that can change a photo on the website: collections, types, designs (their photos, order,
+ * visibility) and site places. Library changes cannot (a photo in use cannot be deleted), so an upload
+ * does no extra work.
+ */
+const PHOTO_ROUTES = /^\/(categories|subcategories|products|site\/images)(\/|$)/;
 
 /** What a recovery session (opened by an emailed code) may call. */
 const RECOVERY_ROUTES = new Set(["GET /me", "POST /auth/logout", "POST /auth/password/reset"]);
@@ -138,6 +146,15 @@ export async function handleAdmin(request: Request, env: AdminEnv, exec: Executi
     }
 
     const result = await hit.r.handler(c);
+    if (method !== "GET" && PHOTO_ROUTES.test(subPath)) {
+      // The new photo is live on the website when Save returns. If this fails the save still stands:
+      // the scheduled run redoes the refresh (content_state.live_version is behind).
+      try {
+        await refreshLiveImages(env);
+      } catch (e) {
+        console.error("live images refresh failed", e instanceof Error ? e.name : "unknown");
+      }
+    }
     const res = result instanceof Response ? withApiHeaders(result) : json(result);
     return head ? new Response(null, res) : res;
   } catch (e) {

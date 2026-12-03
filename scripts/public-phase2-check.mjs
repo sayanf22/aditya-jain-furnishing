@@ -36,8 +36,10 @@ async function staticChecks() {
   const content = read("lib/content.ts");
   check(!/site_images[^;]*home\.hero/.test(content) && /isReplaceableSlot/.test(content), "content: only replaceable places read site_images");
   check(/HERO_PHOTOS/.test(content) && !/STAND_INS/.test(content), "content: hero photos are fixed constants");
-  check(/defaultFor\(slot\)/.test(content), "content: replaceable places fall back to their default");
-  check(/categoryCardDefaultFor/.test(read("lib/catalogue.ts")), "catalogue: Home card default comes from CATEGORY_CARD_DEFAULTS");
+  // The photo logic lives in lib/catalogue-core.ts (shared by the build and the Worker's live photos).
+  const core = read("lib/catalogue-core.ts");
+  check(/sitePhotoValue/.test(content) && /defaultFor\(slot\)/.test(core), "content: replaceable places fall back to their default");
+  check(/categoryCardDefaultFor/.test(core), "catalogue: Home card default comes from CATEGORY_CARD_DEFAULTS");
   check(/PhotoPlaceholder/.test(read("components/RevealImage.tsx")) && /PhotoPlaceholder/.test(read("components/collection/ProductBrowser.tsx")), "no-photo designs and cards use the neutral placeholder");
 
   // Footer logo: only greys, readable on the near-black footer (#111).

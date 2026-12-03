@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { NO_PHOTO, SITE_IMAGE_SLOTS, isNoPhoto, isReplaceableSlot, type SiteImage, type SiteSettings } from "@/lib/admin-api";
 import { ApiFailure, api, asFailure } from "./api";
+import { PHOTO_SAVED } from "./format";
 import { useResource } from "./hooks";
 import { IconReplace, IconTrash } from "./icons";
 import { MediaPicker } from "./MediaPicker";
@@ -68,6 +69,7 @@ export function SiteScreen() {
   async function save() {
     setSaving(true);
     setFailure(null);
+    const photos = Object.keys(photoDraft).length > 0;
     try {
       for (const [slot, choice] of Object.entries(photoDraft)) {
         await api.put(`/site/images/${slot}`, { mediaKey: choice.mediaKey, alt: choice.alt });
@@ -81,7 +83,8 @@ export function SiteScreen() {
         await api.patch("/site/settings", detailDraft);
         setDetailDraft({});
       }
-      toast("Saved");
+      // Photos show on the website as soon as they are saved (details wait for the next publish).
+      toast(photos ? PHOTO_SAVED : "Saved");
       images.reload();
       settings.reload();
     } catch (error) {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { AdminProduct, MediaAsset, NewProduct, ProductPatch } from "@/lib/admin-api";
 import { ApiFailure, api, asFailure } from "./api";
 import type { Place } from "./catalogue-utils";
+import { PHOTO_SAVED } from "./format";
 import { IconLeft, IconPlus, IconReplace, IconRight, IconTrash } from "./icons";
 import { MediaPicker } from "./MediaPicker";
 import { Photo } from "./Photo";
@@ -106,10 +107,12 @@ export function DesignEditor({ product, places, defaultPlace, onClose, onSaved, 
         }
         if (Object.keys(patch).length) await api.patch(`/products/${id}`, patch);
       }
-      if (!sameImages(draft.images, initial.images)) {
+      const photosChanged = !sameImages(draft.images, initial.images);
+      if (photosChanged) {
         await api.put(`/products/${id}/images`, { images: draft.images.map((image) => ({ mediaKey: image.mediaKey, ...(image.alt ? { alt: image.alt } : {}) })) });
       }
-      toast(product ? "Saved" : `Added “${draft.name.trim()}”`);
+      // Photos show on the website as soon as they are saved (text waits for the next publish).
+      toast(product ? (photosChanged ? PHOTO_SAVED : "Saved") : `Added “${draft.name.trim()}”`);
       onSaved();
       onClose();
     } catch (error) {

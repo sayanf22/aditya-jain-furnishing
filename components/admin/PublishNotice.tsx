@@ -1,8 +1,9 @@
 "use client";
 
-// A slim bar above every dashboard page while saved changes are not on the website yet. The site is
-// pre-built, so a change shows to visitors after a rebuild: it starts by itself a few minutes after
-// editing stops, or at once with "Publish now".
+// A slim bar above every dashboard page while saved changes are not in the website's pre-built pages
+// yet. Photos are on the website as soon as they are saved (lib/live-images.ts); other changes (text,
+// order, new designs) show after a rebuild: it starts by itself a few minutes after editing stops, or
+// at once with "Publish now".
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublishStatus } from "@/lib/admin-api";
@@ -55,8 +56,8 @@ export function PublishNotice() {
       <span className="a-pubnote__dot" aria-hidden="true" />
       <span className="a-pubnote__text">
         {building
-          ? "Publishing. Your changes reach the website in a few minutes."
-          : `${plural(status.changesWaiting, "change")} saved. They go live on the website by themselves a few minutes after you stop editing.`}
+          ? "Publishing. Text changes reach the website in a few minutes."
+          : `${plural(status.changesWaiting, "change")} saved. Photo changes are already on the website; other changes go live by themselves a few minutes after you stop editing.`}
       </span>
       {!building && status.configured && (
         <button type="button" className="a-pubnote__btn" onClick={() => void publishNow()} disabled={busy}>

@@ -4,6 +4,7 @@
 // for the types inside a page, and the plain-data form of products for the
 // ProductBrowser. Plain <a> links: every Collection page is pre-rendered.
 import type { CatalogueCategory, CatalogueNode, Product } from "@/lib/catalogue";
+import { sourceFor } from "@/lib/live-images";
 import { ArrowRightIcon, ChevronRightIcon } from "../icons";
 import { RevealImage } from "../RevealImage";
 import { SiteLink } from "../SiteLink";
@@ -83,6 +84,7 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
           <a href={n.href} className="type-card group flex items-center gap-4 sm:block">
             <RevealImage
               image={n.image}
+              place={n.place}
               alt=""
               sizes={wide ? "(min-width: 1024px) 34vw, (min-width: 640px) 46vw, 96px" : "(min-width: 1024px) 23vw, (min-width: 640px) 46vw, 96px"}
               className={`node-tile-img aspect-square w-24 shrink-0 overflow-hidden rounded-2xl sm:w-auto sm:rounded-[1.35rem] ${wide ? "sm:aspect-[16/10]" : "sm:aspect-[4/3]"}`}
@@ -120,16 +122,17 @@ export function toBrowser<T extends Product>(
 ): BrowserProduct[] {
   return products.map((p) => {
     const first = p.images[0];
-    const source = first?.source ?? null;
     return {
       id: p.id,
+      place: p.place,
       name: p.name,
       description: p.description ?? opts.describe?.(p) ?? null,
       trail: (opts.trail ? opts.trail(p) : p.trail).join(" · "),
       href: p.href,
       collection: opts.collectionName(p),
       group: opts.group(p),
-      image: source && first ? { src: source.src, srcSet: source.srcSet, width: first.width, height: first.height, alt: first.alt ?? p.name } : null,
+      image: p.cover && sourceFor(p.cover),
+      photoAlt: first?.alt ?? p.name,
     };
   });
 }

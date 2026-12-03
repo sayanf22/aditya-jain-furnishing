@@ -38,5 +38,6 @@ Stand-in images are already in `public/demo/`. To download them again: `npm run 
 | `node worker/dev/start.mjs` | Starts the local Worker on 8787 (`LOCAL_HTTPS=1` for https, needed by WebKit; `stop` ends it) |
 | `node worker/dev/api-check.mjs` | Dashboard API checks: sign-in, 2FA, emailed codes against a local stub, photo life cycle, hero refusal, headers |
 | `node scripts/admin-check.mjs` | Dashboard browser check at 1440 and 390 px (`BASE=`, `ENGINE=` chromium, firefox or webkit) |
+| `node scripts/live-images-check.mjs [base]` | A photo saved in the dashboard (collection card, type, design, site place; upload, Remove, Hide default) shows on a fresh load of the public pages at once, at 1440 and 390 px. Needs the demo seed; run it after `interaction-check` and before `api-check` |
 | `node scripts/admin-phase2-check.mjs` / `scripts/public-phase2-check.mjs` / `scripts/csp-check.mjs` | Email-code screens, default photos, placeholders, footer, reduced motion, CSP on public pages. Run order: [docs/security-audit.md](docs/security-audit.md) "How to re-run" |
 | `npm run deploy` | Deploys from this computer. Not used: Workers Builds deploys on every push to `main` |

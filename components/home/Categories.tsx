@@ -10,6 +10,7 @@
 import type { CSSProperties } from "react";
 import { namesInText, sentenceCase, type Category } from "@/lib/content";
 import { ArrowRightIcon } from "../icons";
+import { LiveImg } from "../LivePhoto";
 import { Words } from "../Words";
 import { RowArrows } from "./RowArrows";
 
@@ -61,34 +62,31 @@ export function Categories({ categories }: { categories: Category[] }) {
 }
 
 function CategoryCard({ category, index, slider }: { category: Category; index: number; slider: boolean }) {
-  const source = category.image;
   const href = category.href;
   const subs = category.subcategories;
 
   return (
     <div className={`cat-item w-[78vw] max-w-[20rem] shrink-0 snap-start sm:w-[18rem] lg:max-w-none lg:px-2.5 ${slider ? "cat-item--slide lg:w-1/6" : "lg:w-auto"}`}>
       <article
-        className={`cat-card relative isolate h-[26rem] overflow-hidden rounded-[1.4rem] ${source ? "bg-stone" : "bg-[#2e2e2e]"} shadow-[0_18px_40px_-30px_rgba(20,20,20,0.5)] lg:h-[30rem] xl:h-[32rem]`}
+        // Dark with no photo; stone behind a photo (".cat-card:has(...)" in globals.css), so the
+        // colour follows the photo even when it changes after the build (lib/live-images.ts).
+        className="cat-card relative isolate h-[26rem] overflow-hidden rounded-[1.4rem] bg-[#2e2e2e] shadow-[0_18px_40px_-30px_rgba(20,20,20,0.5)] lg:h-[30rem] xl:h-[32rem]"
         data-reveal
         style={{ ["--reveal-delay" as string]: index }}
       >
-        {source && (
-          // The photo keeps one width (wider than an open card) and stays
-          // centred, so widening the card reveals more of it instead of
-          // resizing it on every frame.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={source.src}
-            srcSet={source.srcSet}
-            sizes="(min-width: 1024px) 34rem, 80vw"
-            width={source.width}
-            height={source.height}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="cat-img absolute inset-y-0 left-1/2 -z-10 h-full w-full max-w-none object-cover lg:w-[34rem]"
-          />
-        )}
+        {/* The photo keeps one width (wider than an open card) and stays
+            centred, so widening the card reveals more of it instead of
+            resizing it on every frame. Always in the markup (hidden when the
+            card has no photo), so a saved photo can show at once. */}
+        <LiveImg
+          place={category.place}
+          image={category.image}
+          sizes="(min-width: 1024px) 34rem, 80vw"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="cat-img absolute inset-y-0 left-1/2 -z-10 h-full w-full max-w-none object-cover lg:w-[34rem]"
+        />
         <div
           aria-hidden="true"
           className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgba(12,12,12,0.8)_0%,rgba(12,12,12,0.32)_42%,rgba(12,12,12,0)_70%)]"

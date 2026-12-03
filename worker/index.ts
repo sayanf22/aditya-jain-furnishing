@@ -9,7 +9,9 @@
 //               pages (lib/server/media.ts).
 //   all else  -> the OpenNext handler. Pre-rendered pages are answered from
 //               Workers Static Assets by cache interception, also without
-//               loading the Next.js server.
+//               loading the Next.js server. Photo changes saved since the
+//               build are applied to the page as it streams
+//               (lib/server/live-images.ts).
 //
 // Because of this split, API endpoints live in worker/, not in app/api/.
 
@@ -19,10 +21,21 @@
 // @ts-ignore
 import { default as nextHandler } from "../.open-next/worker.js";
 import type { AdminEnv } from "../lib/server/env";
-import { withSecurityHeaders } from "../lib/server/headers";
+import { isAdminPath, withSecurityHeaders } from "../lib/server/headers";
+import { applyLiveImages, readLiveDelta, refreshLiveImagesIfStale } from "../lib/server/live-images";
 import { serveMedia } from "../lib/server/media";
 import { autoPublishIfDue } from "../lib/server/publish";
 import { handleApi } from "./api";
+
+/**
+ * A visitor loading a public page: GET or HEAD, not a client navigation (RSC), not the dashboard, not a
+ * build file, and no file extension (robots.txt, sitemap.xml and the like have no photos).
+ */
+function isPageRequest(request: Request, pathname: string): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (request.headers.has("RSC") || isAdminPath(pathname) || pathname.startsWith("/_next/")) return false;
+  return !pathname.slice(pathname.lastIndexOf("/") + 1).includes(".");
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -35,10 +48,26 @@ export default {
     }
     // Headers in public/_headers only reach files served straight from static
     // assets, so pages answered here get the same ones added in code.
-    return withSecurityHeaders(await nextHandler.fetch(request, env, ctx), pathname);
+    if (!isPageRequest(request, pathname)) return withSecurityHeaders(await nextHandler.fetch(request, env, ctx), pathname);
+    // Pages: photo changes saved since this build are applied as the page streams (lib/server/live-images.ts).
+    // The list is read while the page is fetched, so the database read adds no wait of its own.
+    const deltaRead = readLiveDelta(env as unknown as AdminEnv);
+    let res: Response = await nextHandler.fetch(request, env, ctx);
+    const delta = await deltaRead;
+    if (res.status === 304 && delta && Object.keys(delta).length > 0) {
+      // The browser's copy was built without these photo changes: send the page again in full.
+      await res.body?.cancel();
+      const fresh = new Headers(request.headers);
+      fresh.delete("If-None-Match");
+      fresh.delete("If-Modified-Since");
+      res = await nextHandler.fetch(new Request(request, { headers: fresh }), env, ctx);
+    }
+    return applyLiveImages(await withSecurityHeaders(res, pathname), delta, request.method);
   },
-  // Every 3 minutes (wrangler.jsonc triggers.crons): publish saved dashboard changes once editing has stopped.
+  // Every 3 minutes (wrangler.jsonc triggers.crons): publish saved dashboard changes once editing has stopped,
+  // and redo a photo refresh that a save could not finish.
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(autoPublishIfDue(env as unknown as AdminEnv).catch((e) => console.error("auto publish error", e instanceof Error ? e.name : "unknown")));
+    ctx.waitUntil(refreshLiveImagesIfStale(env as unknown as AdminEnv).catch((e) => console.error("live images refresh error", e instanceof Error ? e.name : "unknown")));
   },
 } satisfies ExportedHandler<CloudflareEnv>;

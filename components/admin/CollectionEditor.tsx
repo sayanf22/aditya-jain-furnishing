@@ -5,6 +5,7 @@ import { useState } from "react";
 import { categoryCardDefaultFor, type AdminCategory, type AdminSubcategory, CategoryPatch, SubcategoryPatch } from "@/lib/admin-api";
 import { ApiFailure, api, asFailure } from "./api";
 import { type NodeKind, type TreeNode } from "./catalogue-utils";
+import { PHOTO_SAVED } from "./format";
 import { ORDINARY_WIDTHS } from "./image-pipeline";
 import { IconPlus, IconTrash } from "./icons";
 import { PhotoField } from "./PhotoField";
@@ -78,7 +79,8 @@ export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete 
         if (draft.slug !== initial.slug) patch.slug = draft.slug.trim();
         if (draft.imageKey !== initial.imageKey) patch.imageKey = draft.imageKey;
         await api.patch(`/${isCategory ? "categories" : "subcategories"}/${mode.node.id}`, patch);
-        toast("Saved");
+        // Photos show on the website as soon as they are saved (text waits for the next publish).
+        toast(patch.imageKey !== undefined ? PHOTO_SAVED : "Saved");
         onSaved();
       }
       onClose();
@@ -119,7 +121,7 @@ export function CollectionEditor({ mode, onClose, onSaved, onAddChild, onDelete 
           <>
             <PhotoField
               label={isCategory ? "Card photo" : "Photo"}
-              hint={isCategory ? "Upright, shown on the home page" : undefined}
+              hint={isCategory ? "Upright, shown on the home page" : "With no photo chosen, the card shows the first design photo inside this type."}
               shape={isCategory ? "tall" : "square"}
               widths={ORDINARY_WIDTHS}
               mediaKey={draft.imageKey}

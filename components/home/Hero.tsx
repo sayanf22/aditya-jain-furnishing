@@ -80,7 +80,7 @@ export function Hero({ slides, eyebrow }: Props) {
         const render = i === 0 || loadRest;
         return (
           <div
-            key={source.src}
+            key={slide.href}
             className="hero-slide absolute inset-0 -z-10"
             data-active={i === active}
             aria-hidden={i !== active}
@@ -135,7 +135,7 @@ export function Hero({ slides, eyebrow }: Props) {
         <div className="absolute inset-x-0 bottom-8 flex items-center justify-center gap-1 sm:bottom-10">
           {slides.map((slide, i) => (
             <button
-              key={slide.image.src}
+              key={slide.href}
               type="button"
               onClick={() => setActive(i)}
               aria-label={`Show slide ${i + 1} of ${count}`}

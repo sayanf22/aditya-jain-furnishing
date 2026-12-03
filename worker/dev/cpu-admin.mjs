@@ -146,8 +146,24 @@ const baseline = (await measure(health, RUNS)).perRequest;
 console.log(`CPU per request, local upper bound (${RUNS} requests each)`);
 console.log(`  baseline /api/health: ${baseline.toFixed(2)} ms\n`);
 
+// SCALE=<n>: add n extra visible designs (with a sample photo) to the local database while measuring,
+// to see how the photo refresh after a save (lib/server/live-images.ts) grows with the catalogue.
+const SCALE = Number(process.env.SCALE ?? 0);
+const d1 = (sql) => execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--command", `"${sql}"`], { stdio: ["ignore", "ignore", "inherit"], shell: true });
+const unscale = () => d1("DELETE FROM product_images WHERE product_id >= 900000; DELETE FROM products WHERE id >= 900000;");
+if (SCALE > 0) {
+  unscale();
+  const rows = `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ${SCALE})`;
+  d1(
+    `${rows} INSERT INTO products (id, category_id, subcategory_id, slug, name, position) SELECT 900000 + i, 2, 134, 'cpu-scale-' || i, 'CPU scale ' || i, 1000 + i FROM n; ` +
+      `${rows} INSERT INTO product_images (product_id, image_key, width, height, position) SELECT 900000 + i, 'demo/p-2-organza-peach', 800, 1000, 1 FROM n;`,
+  );
+  console.log(`  (SCALE: ${SCALE} extra designs added for this run)`);
+}
 const cats = await (await fetch(`${BASE}/api/admin/catalogue`, { headers: { Cookie: cookie } })).json();
 const catIds = cats.categories.map((c) => c.id);
+// A collection with a default card photo: switching between "none" and the default changes a photo every time.
+const withDefault = cats.categories.find((c) => c.slug === "curtains-blinds") ?? cats.categories[0];
 const padded = (w, h, n) => {
   const data = Buffer.concat([Buffer.from([0x2f, 0, 0, 0, 0]), Buffer.alloc(n, 7)]);
   data.writeUInt32LE((w - 1) | ((h - 1) << 14), 1);
@@ -171,6 +187,7 @@ const cases = [
   ["GET /sessions", () => raw("GET", "/api/admin/sessions")],
   ["PATCH category (rename same)", () => raw("PATCH", `/api/admin/categories/${catIds[0]}`, { visible: true })],
   ["POST categories/reorder", () => raw("POST", "/api/admin/categories/reorder", { ids: catIds })],
+  ["PATCH category imageKey (live refresh)", (i) => raw("PATCH", `/api/admin/categories/${withDefault.id}`, { imageKey: i % 2 === 0 ? "none" : null })],
   [
     "POST /media (3 files, 1 MB total)",
     (i) => {
@@ -208,5 +225,10 @@ for (const password of PASSWORDS) {
 void loginFn;
 cookie = savedCookie;
 csrf = savedCsrf;
+if (SCALE > 0) {
+  unscale();
+  // Let the photo list forget the extra designs again.
+  await raw("PATCH", `/api/admin/categories/${withDefault.id}`, { imageKey: null });
+}
 ws.close();
 process.exit(0);

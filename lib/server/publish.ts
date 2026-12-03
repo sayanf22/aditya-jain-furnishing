@@ -1,6 +1,7 @@
 // Publish: compares the content version in the database with the version the
 // running site was built from, and asks Workers Builds (deploy hook) to
-// rebuild the site. Nothing public changes until that build finishes.
+// rebuild the site. Photos already show when they are saved
+// (lib/server/live-images.ts); everything else changes when that build finishes.
 //
 // The site is pre-built pages (fast and free), so a change in the dashboard reaches visitors only
 // after a rebuild. Two ways to start one: the Publish button (now), and autoPublishIfDue(), which a

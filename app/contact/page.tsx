@@ -80,16 +80,17 @@ export default async function ContactPage() {
             {/* Showroom card: a photo of the showroom on top, so visitors
                 know what to look for. */}
             <div className="mt-8 overflow-hidden rounded-[1.5rem] bg-night text-ivory" data-reveal style={delay(options.length)}>
-              {photos("contact.showroom").image && (
-                <RevealImage
-                  image={photos("contact.showroom").image}
-                  alt={photos("contact.showroom").alt ?? "Inside a furnished room"}
-                  sizes="(min-width: 1024px) 40vw, 100vw"
-                  className="aspect-[16/9]"
-                  cover="var(--color-night)"
-                  delay={options.length + 1}
-                />
-              )}
+              {/* Always in the markup; with no photo the whole photo area is left out
+                  (".live-hide-empty" in globals.css), also when that changes after the build. */}
+              <RevealImage
+                image={photos("contact.showroom").image}
+                place={photos("contact.showroom").place}
+                alt={photos("contact.showroom").alt ?? "Inside a furnished room"}
+                sizes="(min-width: 1024px) 40vw, 100vw"
+                className="live-hide-empty aspect-[16/9]"
+                cover="var(--color-night)"
+                delay={options.length + 1}
+              />
               <div className="p-6 sm:p-8">
                 <p className="text-[0.72rem] font-semibold tracking-[0.22em] text-terracotta-light uppercase">Showroom</p>
                 <address className="mt-4 text-[1rem] leading-relaxed">
