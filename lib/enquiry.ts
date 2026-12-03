@@ -1,6 +1,6 @@
 // Enquiry form handler (agreement section 06: customer-type dropdown, B2C or B2B).
-// The visitor gets their confirmation on the page itself and is never emailed. The people ticked
-// in the dashboard (Security -> Enquiry emails) get one email each; the enquiry also shows in the inbox.
+// The visitor gets their confirmation on the page itself and is never emailed. Only the main admin (the owner)
+// gets an email about it; the enquiry also shows in the dashboard inbox.
 //
 // Used by worker/api.ts in production and by app/api/enquiry/route.ts under `next dev`.
 // Cheap on purpose: a few string checks, one small read and one D1 insert, far below the 10 ms CPU limit.
@@ -35,6 +35,8 @@ type EnquiryEnv = {
   TURNSTILE_SECRET?: string;
   /** Who gets an email about a new enquiry: the dashboard's people. */
   AUTH_DB?: D1Database;
+  /** The main admin: the only person emailed about a new enquiry. */
+  ADMIN_EMAIL?: string;
   /** Keys the visitor hash used for the per-visitor limits (the same secret the dashboard uses). */
   SESSION_PEPPER?: string;
   RESEND_API_KEY?: string;

@@ -319,8 +319,24 @@ async function runViewport(browser, name, viewport, ip, phone) {
   ok("new collections start in the order they were added", before.join() === [A, B].join(), before.join());
   await page.getByRole("button", { name: `Move ${B} up` }).click();
   await page.waitForTimeout(700);
+  // The arrow only changes the draft: the saved order stays until Save, and the bar says so.
+  const unsaved = (await order()).filter((n) => n === A || n === B);
+  ok("the arrow alone does not save: the saved order is unchanged", unsaved.join() === [A, B].join(), unsaved.join());
+  ok("the arrow shows 'Not saved yet' with a Save order button", (await page.getByText("Not saved yet").first().isVisible()) && (await page.getByRole("button", { name: "Save order" }).isVisible()));
+  const shown = await page.locator(".a-row__name").allInnerTexts();
+  ok("the screen already shows the new order", shown.indexOf(B) !== -1 && shown.indexOf(B) < shown.indexOf(A), shown.filter((n) => n === A || n === B).join());
+  await shot(page, "collections-unsaved");
+  // Cancel puts the saved order back.
+  await page.getByRole("button", { name: "Cancel" }).first().click();
+  await page.waitForTimeout(600);
+  const cancelled = (await page.locator(".a-row__name").allInnerTexts()).filter((n) => n === A || n === B);
+  ok("Cancel brings the saved order back", cancelled.join() === [A, B].join(), cancelled.join());
+  await page.getByRole("button", { name: `Move ${B} up` }).click();
+  await page.getByRole("button", { name: "Save order" }).click();
+  await page.locator(".a-toast", { hasText: "Order saved" }).waitFor({ timeout: 8000 });
+  await page.waitForTimeout(500);
   const after = (await order()).filter((n) => n === A || n === B);
-  ok("reorder with the arrow moves the collection up", after.join() === [B, A].join(), after.join());
+  ok("Save order stores the new order", after.join() === [B, A].join(), after.join());
   await shot(page, "collections-reordered");
 
   await page.getByRole("button", { name: `Hide ${B}`, exact: true }).click();

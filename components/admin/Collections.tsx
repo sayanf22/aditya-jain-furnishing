@@ -24,7 +24,7 @@ import { plural } from "./format";
 import { useResource } from "./hooks";
 import { IconChevron, IconDown, IconEye, IconEyeOff, IconPlus, IconUp } from "./icons";
 import { Photo } from "./Photo";
-import { Badge, Button, ConfirmDialog, Empty, ErrorNote, IconButton, Loading, PageHeader, cx, useToast } from "./ui";
+import { Badge, Button, ConfirmDialog, Empty, ErrorNote, IconButton, Loading, PageHeader, PageSaveBar, cx, useToast } from "./ui";
 
 type Catalogue = { categories: AdminCategory[]; totalProducts: number };
 type Target = { type: "edit"; kind: NodeKind; id: number } | { type: "create"; parent: TreeNode | null };
@@ -36,24 +36,44 @@ export function CollectionsScreen() {
   const [target, setTarget] = useState<Target | null>(null);
   const [deleting, setDeleting] = useState<TreeNode | null>(null);
   const [folded, setFolded] = useState<Set<string>>(new Set());
+  // Moving up or down only changes this draft. Nothing is sent until Save; Cancel puts the saved order back.
+  const [draft, setDraft] = useState<Record<string, { scope: Scope; ids: number[] }>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   if (catalogue.error && !data) return <ErrorNote error={catalogue.error} onRetry={reload} />;
   if (!data) return <Loading />;
 
-  const categories = data.categories;
+  const pending = Object.values(draft);
+  const dirty = pending.length > 0;
+  // The tree as it would be after Save: the saved order with each draft order applied.
+  const categories = pending.reduce((tree, change) => reorderSiblings(tree, change.scope, change.ids), data.categories);
 
-  async function reorder(scope: Scope, ids: number[]) {
-    mutate((current) => ({ ...current, categories: reorderSiblings(current.categories, scope, ids) }));
+  function reorder(scope: Scope, ids: number[]) {
+    setSaveError(null);
+    setDraft((current) => ({ ...current, [`${scope.categoryId ?? "top"}:${scope.parentId ?? "root"}`]: { scope, ids } }));
+  }
+
+  async function saveOrder() {
+    setSaving(true);
+    setSaveError(null);
     try {
-      if (scope.categoryId === null) await api.post("/categories/reorder", { ids });
-      else await api.post("/subcategories/reorder", { categoryId: scope.categoryId, parentId: scope.parentId, ids });
-    } catch (error) {
-      toast(asFailure(error).message, "error");
+      for (const { scope, ids } of pending) {
+        if (scope.categoryId === null) await api.post("/categories/reorder", { ids });
+        else await api.post("/subcategories/reorder", { categoryId: scope.categoryId, parentId: scope.parentId, ids });
+      }
+      setDraft({});
+      toast("Order saved");
       reload();
+    } catch (error) {
+      setSaveError(asFailure(error).message);
+    } finally {
+      setSaving(false);
     }
   }
 
   async function toggleVisible(node: TreeNode) {
+    if (dirty) return;
     const visible = !node.visible;
     mutate((current) => ({ ...current, categories: patchNode(current.categories, node.kind, node.id, { visible }) }));
     try {
@@ -109,9 +129,22 @@ export function CollectionsScreen() {
             onAdd={(parent) => setTarget({ type: "create", parent })}
             onMove={reorder}
             onToggle={toggleVisible}
+            locked={dirty}
           />
         </div>
       )}
+
+      <PageSaveBar
+        dirty={dirty}
+        saving={saving}
+        error={saveError}
+        saveLabel="Save order"
+        onSave={() => void saveOrder()}
+        onCancel={() => {
+          setDraft({});
+          setSaveError(null);
+        }}
+      />
 
       {mode && (
         <CollectionEditor
@@ -162,9 +195,11 @@ type BranchProps = {
   onAdd: (parent: TreeNode) => void;
   onMove: (scope: Scope, ids: number[]) => void;
   onToggle: (node: TreeNode) => void;
+  /** An order change waits for Save: Hide and Add are off until it is saved or cancelled. */
+  locked: boolean;
 };
 
-function Branch({ nodes, scope, depth, folded, onFold, onOpen, onAdd, onMove, onToggle }: BranchProps) {
+function Branch({ nodes, scope, depth, folded, onFold, onOpen, onAdd, onMove, onToggle, locked }: BranchProps) {
   const ids = nodes.map((node) => node.id);
   return (
     <FlipList className={cx("a-tree", depth > 0 && "a-tree--kids")} order={ids.join(",")}>
@@ -183,7 +218,7 @@ function Branch({ nodes, scope, depth, folded, onFold, onOpen, onAdd, onMove, on
               ) : (
                 <span className="a-row__fold" aria-hidden="true" />
               )}
-              <button type="button" className="a-row__main" onClick={() => onOpen(node)}>
+              <button type="button" className="a-row__main" onClick={() => onOpen(node)} disabled={locked}>
                 <span className="a-row__thumb">
                   <Photo mediaKey={node.imageKey ?? (node.kind === "category" ? categoryCardDefaultFor(node.slug) : null)} alt="" width={480} />
                 </span>
@@ -203,10 +238,10 @@ function Branch({ nodes, scope, depth, folded, onFold, onOpen, onAdd, onMove, on
                 <IconButton label={`Move ${node.name} down`} disabled={index === nodes.length - 1} onClick={() => onMove(scope, movedIds(ids, node.id, 1))}>
                   <IconDown />
                 </IconButton>
-                <IconButton label={node.visible ? `Hide ${node.name}` : `Show ${node.name}`} onClick={() => onToggle(node)} aria-pressed={!node.visible}>
+                <IconButton label={node.visible ? `Hide ${node.name}` : `Show ${node.name}`} onClick={() => onToggle(node)} aria-pressed={!node.visible} disabled={locked}>
                   {node.visible ? <IconEye /> : <IconEyeOff />}
                 </IconButton>
-                <IconButton label={`Add a type inside ${node.name}`} className="a-row__add" onClick={() => onAdd(node)}>
+                <IconButton label={`Add a type inside ${node.name}`} className="a-row__add" onClick={() => onAdd(node)} disabled={locked}>
                   <IconPlus />
                 </IconButton>
               </div>
@@ -224,6 +259,7 @@ function Branch({ nodes, scope, depth, folded, onFold, onOpen, onAdd, onMove, on
                     onAdd={onAdd}
                     onMove={onMove}
                     onToggle={onToggle}
+                    locked={locked}
                   />
                 </div>
               </div>

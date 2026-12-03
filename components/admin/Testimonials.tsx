@@ -8,7 +8,7 @@ import { movedIds } from "./catalogue-utils";
 import { FlipList } from "./FlipList";
 import { useResource } from "./hooks";
 import { IconDown, IconPlus, IconTrash, IconUp } from "./icons";
-import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Field, IconButton, Loading, Sheet, TextArea, TextInput, cx, useToast } from "./ui";
+import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Field, IconButton, Loading, SaveActions, Sheet, TextArea, TextInput, cx, useToast } from "./ui";
 
 type Editing = { type: "new" } | { type: "edit"; item: Testimonial };
 
@@ -18,24 +18,38 @@ export function Testimonials() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<Testimonial | null>(null);
   const { data, mutate, reload } = list;
+  // Moving up or down only changes this draft; the order is sent when Save is pressed.
+  const [draftOrder, setDraftOrder] = useState<number[] | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   if (list.error && !data) return <ErrorNote error={list.error} onRetry={reload} />;
   if (!data) return <Loading />;
-  const items = [...data.items].sort((a, b) => a.position - b.position);
+  const saved = [...data.items].sort((a, b) => a.position - b.position);
+  const usable = draftOrder && draftOrder.length === saved.length && saved.every((item) => draftOrder.includes(item.id)) ? draftOrder : null;
+  const items = usable ? usable.map((id) => saved.find((item) => item.id === id)!) : saved;
   const ids = items.map((item) => item.id);
+  const dirty = usable !== null;
 
-  async function move(id: number, step: -1 | 1) {
-    const order = movedIds(ids, id, step);
-    mutate((current) => ({ items: current.items.map((item) => ({ ...item, position: order.indexOf(item.id) })) }));
+  function move(id: number, step: -1 | 1) {
+    setDraftOrder(movedIds(ids, id, step));
+  }
+
+  async function saveOrder() {
+    setSavingOrder(true);
     try {
-      await api.post("/testimonials/reorder", { ids: order });
+      await api.post("/testimonials/reorder", { ids });
+      mutate((current) => ({ items: current.items.map((item) => ({ ...item, position: ids.indexOf(item.id) })) }));
+      setDraftOrder(null);
+      toast("Order saved");
     } catch (error) {
       toast(asFailure(error).message, "error");
-      reload();
+    } finally {
+      setSavingOrder(false);
     }
   }
 
   async function toggle(item: Testimonial) {
+    if (dirty) return;
     const visible = !item.visible;
     mutate((current) => ({ items: current.items.map((entry) => (entry.id === item.id ? { ...entry, visible } : entry)) }));
     try {
@@ -57,11 +71,12 @@ export function Testimonials() {
       {items.length === 0 ? (
         <Empty title="No reviews yet">Add what customers say about you.</Empty>
       ) : (
+        <>
         <div className="a-card a-card--flush">
           <FlipList className="a-list a-tree" order={ids.join(",")}>
             {items.map((item, index) => (
               <li key={item.id} data-flip={item.id} className={cx("a-row a-row--review", !item.visible && "is-hidden")}>
-                <button type="button" className="a-row__main" onClick={() => setEditing({ type: "edit", item })}>
+                <button type="button" className="a-row__main" onClick={() => setEditing({ type: "edit", item })} disabled={dirty}>
                   <span className="a-row__text">
                     <span className="a-row__name">{item.name}</span>
                     <span className="a-row__quote">{item.text}</span>
@@ -75,7 +90,7 @@ export function Testimonials() {
                   <IconButton label={`Move ${item.name} down`} disabled={index === items.length - 1} onClick={() => void move(item.id, 1)}>
                     <IconDown />
                   </IconButton>
-                  <Button variant="ghost" onClick={() => void toggle(item)}>
+                  <Button variant="ghost" onClick={() => void toggle(item)} disabled={dirty}>
                     {item.visible ? "Hide" : "Show"}
                   </Button>
                 </div>
@@ -83,6 +98,8 @@ export function Testimonials() {
             ))}
           </FlipList>
         </div>
+        <SaveActions dirty={dirty} saving={savingOrder} saveLabel="Save order" onSave={() => void saveOrder()} onCancel={() => setDraftOrder(null)} />
+        </>
       )}
 
       {editing && (

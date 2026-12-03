@@ -1,12 +1,12 @@
-// Emails the people ticked in the dashboard (Security -> Enquiry emails) when someone sends the
-// enquiry form, so a new enquiry is not missed. The visitor is never emailed. Runs after the visitor has their answer (waitUntil): the form never waits for it.
+// Emails the main admin (the owner) when someone sends the enquiry form, so a new enquiry is not missed.
+// Nobody else is emailed, and neither is the visitor. Runs after the visitor has their answer (waitUntil): the form never waits for it.
 // Everything typed by the visitor is escaped in the HTML part, and the plain-text part is text.
 // At most 20 notifications an hour (Resend's free plan: 100 mails a day), counted from the
 // enquiries themselves; enquiries are still saved and shown in the dashboard past that.
 import { emailAvailable, sendEmail } from "./email";
 import type { AdminEnv } from "./env";
 
-type NotifyEnv = Pick<AdminEnv, "ENQ_DB" | "RESEND_API_KEY" | "RESEND_FROM" | "NEXTJS_ENV" | "DEV_EMAIL_STUB"> & { AUTH_DB?: D1Database };
+type NotifyEnv = Pick<AdminEnv, "ENQ_DB" | "RESEND_API_KEY" | "RESEND_FROM" | "NEXTJS_ENV" | "DEV_EMAIL_STUB" | "ADMIN_EMAIL"> & { AUTH_DB?: D1Database };
 
 type Saved = {
   id: number;
@@ -30,7 +30,12 @@ export async function notifyEnquiry(env: NotifyEnv, siteOrigin: string, e: Saved
     if (!emailAvailable(env) || !env.AUTH_DB) return;
     const recent = await env.ENQ_DB.prepare("SELECT COUNT(*) AS n FROM enquiries WHERE created_at > datetime('now', '-1 hour')").first<{ n: number }>();
     if ((recent?.n ?? 0) > 20) return;
-    const { results } = await env.AUTH_DB.prepare("SELECT email FROM admin_users WHERE disabled = 0 AND notify_enquiries = 1 ORDER BY id").all<{ email: string }>();
+    // Only the main admin (the owner) is emailed: the address in ADMIN_EMAIL, or, when that is not set, the first person added.
+    const owner = (env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+    const { results } = await env.AUTH_DB
+      .prepare("SELECT email FROM admin_users WHERE disabled = 0 AND ((?1 <> '' AND lower(email) = ?1) OR (?1 = '' AND id = (SELECT MIN(id) FROM admin_users WHERE disabled = 0)))")
+      .bind(owner)
+      .all<{ email: string }>();
     if (results.length === 0) return;
     const who = e.enquiryType ?? (e.customerType === "B2B" ? "Business" : "Customer");
     const lines: [string, string][] = [
