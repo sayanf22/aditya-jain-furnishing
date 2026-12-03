@@ -127,7 +127,7 @@ async function processEnquiry(request: Request, env: EnquiryEnv, ctx?: Later): P
   // Both lists are fixed (lib/enquiry-rules.ts), so the labels stored with the enquiry are always ones we wrote.
   const type = enquiryTypeOf(input.enquiryType)!;
   const customerType = type.business ? "B2B" : "B2C";
-  const company = type.business ? (input.company ?? "").trim().slice(0, LIMITS.company) || null : null;
+  const company = type.asks ? (input.company ?? "").trim().slice(0, LIMITS.company) || null : null;
   const message = (input.message ?? "").trim().slice(0, LIMITS.message) || null;
   const source = (input.source ?? "").trim().slice(0, LIMITS.source) || null;
   const interest = interestOf(input.interest)?.label ?? null;

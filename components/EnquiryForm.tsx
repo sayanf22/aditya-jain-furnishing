@@ -37,7 +37,11 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
   useEffect(() => {
     shownAt.current = Date.now();
   }, []);
-  const business = enquiryTypeOf(enquiryType)?.business === true;
+  // The extra optional field under "Type of Enquiry": the firm's name, or (for Other) about their business.
+  const asks = enquiryTypeOf(enquiryType)?.asks ?? null;
+  // Keeps the last label while the field closes, so the text does not change mid-animation.
+  const [shownAsks, setShownAsks] = useState<"firm" | "about">("firm");
+  if (asks && asks !== shownAsks) setShownAsks(asks);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -46,7 +50,7 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
       enquiryType: String(form.get("enquiryType") ?? "") as EnquiryTypeKey,
       name: String(form.get("name") ?? ""),
       phone: String(form.get("phone") ?? ""),
-      company: business ? String(form.get("company") ?? "") : "",
+      company: asks ? String(form.get("company") ?? "") : "",
       interest: String(form.get("interest") ?? ""),
       message: String(form.get("message") ?? ""),
       website: String(form.get("website") ?? ""),
@@ -148,14 +152,30 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
             </select>
           </Field>
 
-          {/* Firm name, shown only for designers, architects, businesses and projects.
-              It opens smoothly below the dropdown and takes no space when closed. */}
-          <div className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-out-soft)] ${business ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          {/* Optional extra field: the firm's name for designers, architects, businesses and projects;
+              a few words about their business for "Other". Opens smoothly below the dropdown and
+              takes no space when closed. */}
+          <div className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-out-soft)] ${asks ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
             <div className="min-h-0 overflow-hidden">
               <div className="pt-4">
-                <Field label="Firm or company name (optional)" error={errors.company} htmlFor="eq-company">
-                  <input id="eq-company" name="company" className="field" autoComplete="organization" maxLength={100} tabIndex={business ? 0 : -1} />
-                </Field>
+                {shownAsks === "about" ? (
+                  <Field label="Tell us about your business (optional)" hint="For example, what you do and what you are looking for." error={errors.company} htmlFor="eq-company">
+                    <textarea
+                      id="eq-company"
+                      name="company"
+                      rows={2}
+                      maxLength={200}
+                      className="field resize-none"
+                      aria-describedby="eq-company-hint"
+                      tabIndex={asks ? 0 : -1}
+                      aria-hidden={!asks}
+                    />
+                  </Field>
+                ) : (
+                  <Field label="Firm or company name (optional)" error={errors.company} htmlFor="eq-company">
+                    <input id="eq-company" name="company" className="field" autoComplete="organization" maxLength={100} tabIndex={asks ? 0 : -1} aria-hidden={!asks} />
+                  </Field>
+                )}
               </div>
             </div>
           </div>

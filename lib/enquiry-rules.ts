@@ -3,18 +3,18 @@
 // Wording and options: the client's copy document, section 10 "Contact & Enquiry" (24 Nov 2026).
 
 /**
- * "Type of Enquiry". `business` decides two things: the firm-name field opens for it, and the
- * enquiry is stored as B2B (everything else as B2C), so the dashboard's Home / Business split
- * and older enquiries keep working.
+ * "Type of Enquiry". `business`: stored as B2B (everything else as B2C), so the dashboard's
+ * Home / Business split and older enquiries keep working. `asks`: the extra optional field that
+ * opens under the choice: the firm's name, or (for Other) a few words about their business.
  */
 export const ENQUIRY_TYPES = [
-  { key: "homeowner", label: "Homeowner", business: false },
-  { key: "interior-designer", label: "Interior Designer", business: true },
-  { key: "architect", label: "Architect", business: true },
-  { key: "business", label: "Furniture Manufacturer / Business", business: true },
-  { key: "wholesaler", label: "Wholesaler / Bulk Buyer", business: true },
-  { key: "project", label: "Residential / Commercial Project", business: true },
-  { key: "other", label: "Other", business: false },
+  { key: "homeowner", label: "Homeowner", business: false, asks: null },
+  { key: "interior-designer", label: "Interior Designer", business: true, asks: "firm" },
+  { key: "architect", label: "Architect", business: true, asks: "firm" },
+  { key: "business", label: "Furniture Manufacturer / Business", business: true, asks: "firm" },
+  { key: "wholesaler", label: "Wholesaler / Bulk Buyer", business: true, asks: "firm" },
+  { key: "project", label: "Residential / Commercial Project", business: true, asks: "firm" },
+  { key: "other", label: "Other", business: false, asks: "about" },
 ] as const;
 export type EnquiryTypeKey = (typeof ENQUIRY_TYPES)[number]["key"];
 
@@ -55,7 +55,7 @@ export type EnquiryInput = {
 
 export type FieldErrors = Partial<Record<"enquiryType" | "name" | "phone" | "company" | "interest" | "message", string>>;
 
-export const LIMITS = { name: 80, company: 100, message: 1000, source: 40, body: 8 * 1024 };
+export const LIMITS = { name: 80, company: 200, message: 1000, source: 40, body: 8 * 1024 };
 
 /** Normalises an Indian mobile number to +91XXXXXXXXXX, or returns null. */
 export function normalisePhone(raw: string): string | null {

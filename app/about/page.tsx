@@ -31,6 +31,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });
 
+// "Who we are": the client's own text (4 Dec 2026).
+const WHO_WE_ARE = [
+  "At Delta Furnishings, we bring decades of experience and a huge retail display space to cater to your furnishings requirements involving Fabrics for both Upholstery and Curtains, along with products like Cushions, Rugs, Mats and Wallpapers, hereby providing customised furnishings solutions with premium quality products at competitive prices.",
+  "Having thorough understanding of design, fabric, patterns, current trends, and colour schemes we strive to help all our clients to create their unique style representation with a remarkable range of product selections for their custom requirements.",
+  "From Import to Retail, we are committed to provide premium quality products at reasonable rates along with giving our clients exceptional service, timely deliveries, and quality products.",
+  "Whether you are someone looking to customise furnishings for your property, an Interior Designer or Architect looking for something interesting for your next project, a Furniture Business owner looking to source premium quality Fabrics at reasonable rates along with good quality service, or an Upholstery Fabric business looking for wholesale requirements. We have got you covered here at Delta!",
+  "Looking forward to seeing you at our showroom!",
+];
+
 // Wording from the client's copy document (section 1, "Who We Work With").
 const WORK_WITH = {
   intro: "Furnishing solutions for homes, design professionals, businesses and projects.",
@@ -49,7 +58,6 @@ const GRID_COLUMNS = ["lg:grid-cols-1", "lg:grid-cols-1", "lg:grid-cols-2", "lg:
 
 export default async function AboutPage() {
   const [settings, categories, photos] = await Promise.all([getSettings(), getCategories(), getSitePhotos()]);
-  const names = namesInText(categories);
   const contact = contactFrom(settings);
   const whatsapp = whatsappLink(contact, enquiryMessage(contact));
   const tel = phoneLink(contact);
@@ -67,13 +75,14 @@ export default async function AboutPage() {
 
       {/* Who we are */}
       <section className="py-20 sm:py-28 lg:py-36" aria-labelledby="who-title">
-        <div className="shell grid items-center gap-12 lg:grid-cols-[0.9fr_1fr] lg:gap-20 xl:gap-28">
+        <div className="shell grid items-center gap-12 lg:grid-cols-[0.9fr_1fr] lg:items-start lg:gap-20 xl:gap-28">
+          {/* The text is long: on desktop the photo stays in view beside it. */}
           <RevealImage
             image={photos("about.story").image}
             place={photos("about.story").place}
             alt={photos("about.story").alt ?? "Fabric swatches being looked through"}
             sizes="(min-width: 1024px) 42vw, 100vw"
-            className="aspect-[4/5] rounded-[1.75rem] lg:rounded-[2.25rem]"
+            className="aspect-[4/5] rounded-[1.75rem] lg:sticky lg:top-28 lg:rounded-[2.25rem]"
           />
           <div>
             <p className="section-label" data-reveal>
@@ -82,12 +91,13 @@ export default async function AboutPage() {
             <h2 id="who-title" className="mt-4 text-[2rem] leading-[1.12] font-medium sm:text-[2.6rem] lg:text-[3rem]" data-words>
               <Words parts={[categories.length > 0 ? collectionCount(categories.length) : "Our collections", { accent: "under one roof" }]} />
             </h2>
-            <p className="mt-6 max-w-lg text-[1.05rem] leading-relaxed text-ink-soft" data-reveal style={delay(2)}>
-              {sentenceCase(names)}, all at our showroom in Furniture Block, Kirti Nagar.
-            </p>
-            <p className="mt-4 max-w-lg text-[1.05rem] leading-relaxed text-ink-soft" data-reveal style={delay(3)}>
-              Come in to see and feel the fabrics, or send us an enquiry first.
-            </p>
+            <div className="mt-6 max-w-xl space-y-4 text-[1.02rem] leading-relaxed text-ink-soft sm:text-[1.05rem]">
+              {WHO_WE_ARE.map((text, i) => (
+                <p key={i} data-reveal style={delay(Math.min(i + 2, 5))} className={i === WHO_WE_ARE.length - 1 ? "font-medium text-ink" : undefined}>
+                  {text}
+                </p>
+              ))}
+            </div>
             <div className="mt-9 flex flex-wrap gap-3" data-reveal style={delay(4)}>
               <SiteLink
                 href="/collection"

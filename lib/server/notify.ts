@@ -40,7 +40,7 @@ export async function notifyEnquiry(env: NotifyEnv, siteOrigin: string, e: Saved
     const who = e.enquiryType ?? (e.customerType === "B2B" ? "Business" : "Customer");
     const lines: [string, string][] = [
       ["From", `${e.name} (${who})`],
-      ...(e.company ? ([["Firm", e.company]] as [string, string][]) : []),
+      ...(e.company ? ([[e.enquiryType === "Other" ? "About their business" : "Firm", e.company]] as [string, string][]) : []),
       ["Phone", e.phone],
       ...(e.categoryName ? ([["Interested in", e.categoryName]] as [string, string][]) : []),
       ...(e.message ? ([["Message", e.message]] as [string, string][]) : []),

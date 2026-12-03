@@ -37,6 +37,11 @@ ok("an interest not in the list is rejected", r.status === 422 && Boolean(r.body
 r = await post({ ...valid, enquiryType: "wholesaler", name: "Stored Check", phone: "98111 22200", company: "Bulk & Co", interest: "laces-borders", message: "stored-check" }, { ip: "203.0.113.24" });
 const stored = JSON.parse(d1("SELECT customer_type, enquiry_type, company, category_name FROM enquiries WHERE message = 'stored-check'"))[0].results[0];
 ok("the type and interest are stored as their labels, a business as B2B with its firm", r.status === 201 && stored?.customer_type === "B2B" && stored?.enquiry_type === "Wholesaler / Bulk Buyer" && stored?.company === "Bulk & Co" && stored?.category_name === "Laces & Borders", JSON.stringify(stored));
+r = await post({ ...valid, enquiryType: "other", name: "Other Check", phone: "98111 22202", company: "We run a small boutique hotel and need curtains for 12 rooms.", message: "other-check" }, { ip: "203.0.113.26" });
+const other = JSON.parse(d1("SELECT customer_type, enquiry_type, company FROM enquiries WHERE message = 'other-check'"))[0].results[0];
+ok("Other: what they wrote about their business is kept", r.status === 201 && other?.enquiry_type === "Other" && other?.customer_type === "B2C" && /boutique hotel/.test(other?.company ?? ""), JSON.stringify(other));
+r = await post({ ...valid, enquiryType: "other", name: "Other Long", phone: "98111 22203", company: "x".repeat(201), message: "other-long" }, { ip: "203.0.113.27" });
+ok("Other: more than 200 characters about the business is refused", r.status === 422 && Boolean(r.body.fields?.company), `status ${r.status}`);
 r = await post({ ...valid, enquiryType: "homeowner", name: "Home Check", phone: "98111 22201", company: "Should Drop", message: "home-check" }, { ip: "203.0.113.25" });
 const home = JSON.parse(d1("SELECT customer_type, enquiry_type, company FROM enquiries WHERE message = 'home-check'"))[0].results[0];
 ok("a homeowner is stored as B2C, without a firm", r.status === 201 && home?.customer_type === "B2C" && home?.enquiry_type === "Homeowner" && home?.company === null, JSON.stringify(home));

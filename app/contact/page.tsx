@@ -42,7 +42,7 @@ export default async function ContactPage() {
         id="contact-title"
         label="Contact"
         title={["Talk to", { accent: "the showroom" }]}
-        intro="Ask about a fabric, a product or a visit. For your home or a client's project."
+        intro={"Let’s bring your vision to life with fabrics and furnishings that transform every space.\nConnect with us to find the perfect solution to your requirements!"}
         image={photos("contact.hero").image}
         alt={photos("contact.hero").alt ?? "White sheer curtains at a window"}
         size="short"

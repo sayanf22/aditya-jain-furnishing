@@ -66,7 +66,7 @@ export function PageHero({ id, label, title, intro, image: source, alt, size = "
             <Words parts={title} delay={1} mode="auto" />
           </h1>
           {intro && (
-            <p className="hero-rise mt-5 max-w-xl text-[1.02rem] leading-relaxed text-balance text-white/85 sm:text-[1.1rem]" style={{ ["--rise-delay" as string]: words + 2 }}>
+            <p className="hero-rise mt-5 max-w-2xl text-[1.02rem] leading-relaxed text-balance whitespace-pre-line text-white/85 sm:text-[1.1rem]" style={{ ["--rise-delay" as string]: words + 2 }}>
               {intro}
             </p>
           )}
