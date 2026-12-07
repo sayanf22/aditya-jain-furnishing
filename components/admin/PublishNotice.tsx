@@ -57,7 +57,11 @@ export function PublishNotice() {
       <span className="a-pubnote__text">
         {building
           ? "Publishing. Text changes reach the website in a few minutes."
-          : `${plural(status.changesWaiting, "change")} saved. Photo changes are already on the website; other changes go live by themselves a few minutes after you stop editing.`}
+          : status.lastFailed
+            ? status.retrying
+              ? "The last publish did not finish. Your changes are saved and it is tried again by itself within a few minutes."
+              : "The last publish did not finish. Your changes are saved: press Publish now to try again."
+            : `${plural(status.changesWaiting, "change")} saved. Photo changes are already on the website; other changes go live by themselves a few minutes after you stop editing.`}
       </span>
       {!building && status.configured && (
         <button type="button" className="a-pubnote__btn" onClick={() => void publishNow()} disabled={busy}>

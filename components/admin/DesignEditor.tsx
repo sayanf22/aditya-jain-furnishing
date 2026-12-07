@@ -112,7 +112,15 @@ export function DesignEditor({ product, places, defaultPlace, onClose, onSaved, 
         await api.put(`/products/${id}/images`, { images: draft.images.map((image) => ({ mediaKey: image.mediaKey, ...(image.alt ? { alt: image.alt } : {}) })) });
       }
       // Photos show on the website as soon as they are saved (text waits for the next publish).
-      toast(product ? (photosChanged ? await photoSavedMessage() : "Saved") : `Added “${draft.name.trim()}”`);
+      // A new design (and a design's name or place) is part of the pages, so it reaches the website with the
+      // next publish, a few minutes later; only photo changes on an existing design show at once.
+      toast(
+        product
+          ? photosChanged
+            ? await photoSavedMessage()
+            : "Saved. Changes reach the website within a few minutes."
+          : `Added “${draft.name.trim()}”. It appears on the website within a few minutes.`,
+      );
       onSaved();
       onClose();
     } catch (error) {

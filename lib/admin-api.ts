@@ -333,6 +333,10 @@ export type PublishStatus = {
   changesWaiting: number; // version - liveVersion
   requestedAt: string | null;
   configured: boolean; // false until DEPLOY_HOOK_URL is set (local runs)
+  /** A publish was asked for over 15 minutes ago and the live site has not caught up: that build did not finish. */
+  lastFailed: boolean;
+  /** lastFailed, and the scheduled run will ask again by itself (at most 3 times for the same changes). */
+  retrying: boolean;
 };
 
 // ------------------------------------------------------------------ audit

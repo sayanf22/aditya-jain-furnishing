@@ -98,14 +98,27 @@ function PublishCard() {
   if (status.error && !data) return <ErrorNote error={status.error} onRetry={reload} />;
 
   const state = data?.state;
-  const title = !data ? "Checking…" : state === "current" ? "Site is up to date" : state === "building" ? "Publishing…" : `${plural(data.changesWaiting, "change")} waiting`;
+  const failed = data?.lastFailed === true && state === "changes";
+  const title = !data
+    ? "Checking…"
+    : state === "current"
+      ? "Site is up to date"
+      : state === "building"
+        ? "Publishing…"
+        : failed
+          ? "The last publish did not finish"
+          : `${plural(data.changesWaiting, "change")} waiting`;
   const note = !data
     ? ""
     : state === "current"
       ? "Visitors see everything you’ve saved."
       : state === "building"
         ? `Started ${data.requestedAt ? timeAgo(data.requestedAt).toLowerCase() : "just now"}. Takes a few minutes.`
-        : "Saved. Photos are already on the website. The rest goes live by itself a few minutes after you stop editing, or press Publish to send it now.";
+        : failed
+          ? data.retrying
+            ? "Your changes are saved. It is tried again by itself within a few minutes, or press Publish to try now."
+            : "Your changes are saved. Press Publish to try again. If it keeps failing, contact your web team."
+          : "Saved. Photos are already on the website. The rest goes live by itself a few minutes after you stop editing, or press Publish to send it now.";
 
   const offline = data?.configured === false;
 
