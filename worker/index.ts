@@ -48,7 +48,9 @@ function canonicalRedirect(url: URL): Response | null {
   const host = url.hostname;
   if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return null;
   const onOldHost = REDIRECT_HOSTS.has(host);
-  const keepHere = host.endsWith(".workers.dev") && (url.pathname === "/api" || url.pathname.startsWith("/api/") || isAdminPath(url.pathname));
+  // Kept on workers.dev: the API, the dashboard, and photo files (/m/). The site build downloads newly
+  // uploaded photos from there without following redirects (scripts/sync-content.mjs).
+  const keepHere = host.endsWith(".workers.dev") && (url.pathname === "/api" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/m/") || isAdminPath(url.pathname));
   if ((onOldHost && !keepHere) || (host === SITE_HOST && url.protocol === "http:")) {
     return new Response(null, { status: 301, headers: { Location: `${SITE_URL}${url.pathname}${url.search}`, "Cache-Control": "public, max-age=3600" } });
   }
