@@ -176,6 +176,9 @@ export function DesignEditor({ product, places, defaultPlace, onClose, onSaved, 
               </button>
             </li>
           </ul>
+          {draft.images.length === 0 && (
+            <p className="a-card__text a-gallery__hint">No photo: the website shows its type’s photo instead until you add one.</p>
+          )}
         </section>
 
         <Field label="Name" error={fieldError("name")}>

@@ -28,8 +28,9 @@ export async function handleExport(request: Request, env: AdminEnv, ip: string):
       SELECT s.id FROM subcategories s JOIN categories c ON c.id = s.category_id WHERE s.parent_id IS NULL AND s.visible = 1 AND c.visible = 1
       UNION ALL SELECT s.id FROM subcategories s JOIN shown ON s.parent_id = shown.id WHERE s.visible = 1)`;
   const shownProducts = `FROM products p JOIN categories c ON c.id = p.category_id AND c.visible = 1
-      WHERE p.visible = 1 AND (p.subcategory_id IS NULL OR p.subcategory_id IN (SELECT id FROM shown))
-        AND EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = p.id)`;
+      WHERE p.visible = 1 AND (p.subcategory_id IS NULL OR p.subcategory_id IN (SELECT id FROM shown))`;
+  // Designs without a photo are included: they show their type's photo (lib/catalogue-core.ts), so a
+  // design whose last photo is removed stays on the site instead of disappearing at the next publish.
 
   const [state, categories, subcategories, products, images, siteImages, settings, testimonials] = await db.batch([
     db.prepare("SELECT version FROM content_state WHERE id = 1"),

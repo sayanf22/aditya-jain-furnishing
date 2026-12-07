@@ -12,7 +12,7 @@
 //     photo inside them. "none" (NO_PHOTO) means no photo at all.
 //   - Type: its own photo, otherwise the first design photo inside it,
 //     otherwise none (a neutral tile).
-//   - Design: its first photo.
+//   - Design: its first photo; with none, its type's photo (else its collection's), never an empty frame.
 import { NO_PHOTO, categoryCardDefaultFor, defaultFor } from "./admin-api";
 import { livePlace, sourceFor, type ImageSource, type LiveValue } from "./live-images";
 import { buildMediaIndex, imageSource, liveValueOf, type MediaIndex, type MediaRow } from "./media";
@@ -259,6 +259,15 @@ export function build(cats: CatRow[], subs: SubRow[], prods: ProdRow[], imgs: Im
     c.imageKey =
       own ?? categoryCardDefaultFor(c.slug) ?? c.imageKey ?? products.find((p) => p.categoryId === c.id && p.images[0])?.images[0].key ?? null;
     setImage(c);
+  }
+
+  // A design with no photo of its own shows its type's photo (else its collection's), so a design never
+  // shows an empty frame: removing a design's last photo brings this default back, like Remove does for
+  // collection cards and site places. Same value in the build and in the live photo list.
+  for (const p of products) {
+    if (p.cover) continue;
+    const leaf = p.subcategoryId !== null ? nodeById.get(p.subcategoryId) : undefined;
+    p.cover = leaf?.imageValue ?? categories.find((c) => c.id === p.categoryId)?.imageValue ?? null;
   }
 
   return { categories, products, nodes: nodeById };

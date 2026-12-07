@@ -351,6 +351,15 @@ async function run(browser, vp) {
       ok("design: the viewer shows the same new photo", current.includes(DESIGN), current);
     },
   });
+  // ---- e2. design: remove every photo. It must show its type's photo (the default), never an empty frame.
+  const sheerTypes = cat.children.find((s) => s.slug === "curtains")?.children.find((s) => s.slug === "sheer");
+  const organza = sheerTypes?.children.find((s) => s.slug === "organza");
+  const cleared = await papi(page, "PUT", `/products/${design.id}/images`, { images: [] });
+  ok("design: all photos can be removed", cleared.status === 200, String(cleared.status));
+  await papi(page, "POST", "/live/refresh");
+  const typeHere = baseOf(imgTag((await rawHtml("/collection/curtains-blinds/curtains/sheer")).html, `s${organza?.id}`).match(/src="([^"]+)"/)?.[1]);
+  ok("design: its type has a photo to fall back on", !!typeHere, String(typeHere));
+  if (typeHere) await visit(browser, vp, "design with no photo (type photo shows)", LEAF, P, { base: typeHere }, { never: [DESIGN] });
   // Put the design's photos back as they were (straight in the local database: a sample photo has no
   // library row), then let any photo save refresh the live list.
   d1(
