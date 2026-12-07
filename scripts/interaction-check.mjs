@@ -704,8 +704,21 @@ async function devtools(page) {
   // and the viewer fills the screen.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.goto(new URL("/collection/curtains-blinds", url).href, { waitUntil: "networkidle" });
-  const cards = await page.$$eval("main a.type-card", (els) => els.map((a) => ({ href: a.getAttribute("href"), w: a.querySelector(".img-reveal").getBoundingClientRect().width })));
-  ok("category page cards lead to its types, as compact rows on a phone", cards.length === 2 && cards.every((c) => c.href.startsWith("/collection/curtains-blinds/") && c.w < 120), cards.map((c) => `${c.href} ${c.w}px`).join(", "));
+  const cards = await page.$$eval("main a.type-card", (els) => els.map((a) => { const r = a.querySelector(".img-reveal").getBoundingClientRect(); return { href: a.getAttribute("href"), w: r.width, ratio: r.width / r.height }; }));
+  ok("category page cards lead to its types, with the desktop photo shape on a phone (16:10, full width)", cards.length === 2 && cards.every((c) => c.href.startsWith("/collection/curtains-blinds/") && c.w > 300 && Math.abs(c.ratio - 1.6) < 0.03), cards.map((c) => `${c.href} ${c.w.toFixed(0)}px ${c.ratio.toFixed(2)}`).join(", "));
+  // Every type card photo keeps the shape it has on a desktop, at every width.
+  const shapes = [];
+  for (const [path, want] of [["/collection/upholstery-fabric/fabrics", 4 / 3], ["/collection/curtains-blinds/curtains", 1.6]]) {
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(new URL(path, url).href, { waitUntil: "networkidle" });
+      const ratios = await page.$$eval("main a.type-card .img-reveal", (els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.width / r.height; }));
+      shapes.push({ path, width, ok: ratios.length > 0 && ratios.every((x) => Math.abs(x - want) < 0.03), ratios: ratios.slice(0, 2).map((x) => x.toFixed(2)).join("/") });
+    }
+  }
+  ok("type card photos keep one shape at 390, 768 and 1440 px", shapes.every((s) => s.ok), shapes.map((s) => `${s.path.split("/").pop()}@${s.width}:${s.ratios}`).join(" "));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL("/collection/curtains-blinds", url).href, { waitUntil: "networkidle" });
   const crumbs = await page.$$eval('nav[aria-label="Breadcrumb"] a', (els) => els.map((a) => a.getAttribute("href")));
   ok("breadcrumbs lead back to Collection", crumbs.includes("/collection"), crumbs.join(", "));
   const menu = page.locator(".collection-menu");

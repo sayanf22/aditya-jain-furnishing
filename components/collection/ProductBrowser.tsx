@@ -295,7 +295,9 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
               <div
                 ref={viewerImg}
                 key={open.id}
-                className={`relative overflow-hidden rounded-[1.25rem] ${dir ? "viewer-photo-step" : ""}`}
+                // Side by side (md and up): the 4:5 photo is never taller than the window allows (94dvh minus
+                // the padding and the "Tap to zoom" line), so the whole photo is always in view on short screens.
+                className={`relative overflow-hidden rounded-[1.25rem] md:mx-auto md:w-full md:max-w-[calc((94dvh-4.75rem)*0.8)] ${dir ? "viewer-photo-step" : ""}`}
                 style={{ ["--dx" as string]: `${dir * 36}px` } as CSSProperties}
               >
                 <button

@@ -76,21 +76,21 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
   const cols = COLS[nodes.length] ?? "sm:grid-cols-2 lg:grid-cols-3";
   const wide = nodes.length <= 2 || nodes.length === 4;
   return (
-    <ul aria-labelledby={headingId} className={`mt-6 grid gap-x-6 gap-y-5 sm:mt-8 sm:gap-y-10 lg:gap-x-8 ${cols}`}>
+    <ul aria-labelledby={headingId} className={`mt-6 grid gap-x-6 gap-y-9 sm:mt-8 sm:gap-y-10 lg:gap-x-8 ${cols}`}>
       {nodes.map((n, i) => (
         <li key={n.id}>
-          {/* Phones: a row with a small square photo, so a list of types
-              stays short. Larger screens: photo above, text below. */}
-          <a href={n.href} className="type-card group flex items-center gap-4 sm:block">
+          {/* Photo above, text below, with the same photo shape on every screen (16:10 for
+              wide cards, 4:3 otherwise): phones show the whole card photo as desktops do. */}
+          <a href={n.href} className="type-card group block">
             <RevealImage
               image={n.image}
               place={n.place}
               alt=""
-              sizes={wide ? "(min-width: 1024px) 34vw, (min-width: 640px) 46vw, 96px" : "(min-width: 1024px) 23vw, (min-width: 640px) 46vw, 96px"}
-              className={`node-tile-img aspect-square w-24 shrink-0 overflow-hidden rounded-2xl sm:w-auto sm:rounded-[1.35rem] ${wide ? "sm:aspect-[16/10]" : "sm:aspect-[4/3]"}`}
+              sizes={wide ? "(min-width: 1024px) 34vw, (min-width: 640px) 46vw, 100vw" : "(min-width: 1024px) 23vw, (min-width: 640px) 46vw, 100vw"}
+              className={`node-tile-img overflow-hidden rounded-[1.35rem] ${wide ? "aspect-[16/10]" : "aspect-[4/3]"}`}
               delay={Math.min(i, 6)}
             />
-            <span className="flex min-w-0 flex-1 items-start justify-between gap-4 px-0.5 sm:mt-4">
+            <span className="mt-4 flex min-w-0 flex-1 items-start justify-between gap-4 px-0.5">
               <span className="min-w-0">
                 <span className="block text-[1.1rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.2rem]">{n.title}</span>
                 {n.description && <span className="mt-1 block text-[0.86rem] leading-snug text-ink-soft sm:mt-1.5 sm:text-[0.9rem] sm:leading-relaxed">{n.description}</span>}
