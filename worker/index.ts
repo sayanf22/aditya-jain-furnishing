@@ -11,7 +11,9 @@
 //               Workers Static Assets by cache interception, also without
 //               loading the Next.js server. Photo changes saved since the
 //               build are applied to the page as it streams
-//               (lib/server/live-images.ts).
+//               (lib/server/live-images.ts). CSP hashes and the Link
+//               header come from the build's page manifest, so the page
+//               body is passed through without being read.
 //
 // Because of this split, API endpoints live in worker/, not in app/api/.
 
@@ -20,8 +22,13 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import { default as nextHandler } from "../.open-next/worker.js";
+// Written after the OpenNext build by scripts/page-manifest.mjs: CSP hashes, photo places and Link header
+// per pre-rendered page, keyed by the ETag OpenNext sends for it.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore
+import pageManifest from "../.open-next/page-manifest.json";
 import type { AdminEnv } from "../lib/server/env";
-import { isAdminPath, withSecurityHeaders } from "../lib/server/headers";
+import { isAdminPath, withSecurityHeaders, type PageInfo } from "../lib/server/headers";
 import { applyLiveImages, readLiveDelta, refreshLiveImagesIfStale } from "../lib/server/live-images";
 import { serveMedia } from "../lib/server/media";
 import { autoPublishIfDue } from "../lib/server/publish";
@@ -57,6 +64,13 @@ function canonicalRedirect(url: URL): Response | null {
   return null;
 }
 
+const PAGES = pageManifest as Record<string, PageInfo>;
+/** The build's entry for this page response (none for anything that is not a pre-rendered page). */
+const pageInfo = (res: Response): PageInfo | undefined => {
+  const etag = res.headers.get("ETag");
+  return etag && Object.prototype.hasOwnProperty.call(PAGES, etag) ? PAGES[etag] : undefined;
+};
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -71,7 +85,10 @@ export default {
     }
     // Headers in public/_headers only reach files served straight from static
     // assets, so pages answered here get the same ones added in code.
-    if (!isPageRequest(request, pathname)) return withSecurityHeaders(await nextHandler.fetch(request, env, ctx), pathname);
+    if (!isPageRequest(request, pathname)) {
+      const res: Response = await nextHandler.fetch(request, env, ctx);
+      return withSecurityHeaders(res, pathname, pageInfo(res));
+    }
     // Pages: photo changes saved since this build are applied as the page streams (lib/server/live-images.ts).
     // The list is read while the page is fetched, so the database read adds no wait of its own.
     const deltaRead = readLiveDelta(env as unknown as AdminEnv);
@@ -85,7 +102,8 @@ export default {
       fresh.delete("If-Modified-Since");
       res = await nextHandler.fetch(new Request(request, { headers: fresh }), env, ctx);
     }
-    return applyLiveImages(await withSecurityHeaders(res, pathname), delta, request.method);
+    const info = pageInfo(res);
+    return applyLiveImages(await withSecurityHeaders(res, pathname, info), delta, request.method, info?.p);
   },
   // Every 3 minutes (wrangler.jsonc triggers.crons): publish saved dashboard changes once editing has stopped,
   // and redo a photo refresh that a save could not finish.

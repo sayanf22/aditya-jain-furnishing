@@ -14,7 +14,9 @@
 //                         cost about a third of the CPU of a D1 query (docs/admin-architecture.md).
 //   applyLiveImages()     when that list is not empty: rewrites the photo attributes of the marked
 //                         elements while the page streams (HTMLRewriter), and adds the list as a JSON
-//                         block for the page's own scripts.
+//                         block for the page's own scripts. When the build manifest says none of the
+//                         page's photo places is in the list, only the JSON block is added (the
+//                         rewriter then handles <head> alone).
 // The object's key is outside m/, so the photo handlers (serveMedia, the sweep) never serve or delete it.
 import { SITE_IMAGE_SLOTS } from "../admin-api";
 import buildInfo from "../build-info.json";
@@ -223,12 +225,36 @@ const BLOCKS = new WeakMap<LiveMap, string>();
  * Page responses: always revalidated by the browser (no-cache), so a photo change shows on the next load.
  * With changes: the marked photo elements are rewritten as the page streams, the list is added for the
  * page's scripts, and the validators are dropped (the body is not the built file any more).
+ * `places` (from the build manifest, scripts/page-manifest.mjs) are the photo places on this page: when none
+ * of them changed, only the list is added in <head> and no photo element is looked at.
  */
-export function applyLiveImages(res: Response, delta: LiveMap | null, method: string): Response {
+export function applyLiveImages(res: Response, delta: LiveMap | null, method: string, places?: string[]): Response {
   if (res.status !== 200 || !(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
   const out = new Response(res.body, res);
   out.headers.set("Cache-Control", "no-cache");
   if (!delta || method !== "GET" || Object.keys(delta).length === 0) return out;
+
+  let block = BLOCKS.get(delta);
+  if (block === undefined) {
+    block = `<script type="application/json" id="${LIVE_DATA_ID}">${encodeLiveMap(delta)}</script>`;
+    BLOCKS.set(delta, block);
+  }
+  const data = block;
+  let added = false;
+  const head: HTMLRewriterElementContentHandlers = {
+    element(el) {
+      if (added) return;
+      added = true;
+      el.append(data, { html: true });
+    },
+  };
+
+  if (places && !places.some((place) => Object.prototype.hasOwnProperty.call(delta, place))) {
+    // The page's scripts still get the list (client navigation to a page that has a changed photo).
+    const rewritten = new HTMLRewriter().on("head", head).transform(out);
+    for (const name of ["ETag", "Last-Modified", "Content-Length"]) rewritten.headers.delete(name);
+    return rewritten;
+  }
 
   const memo = new Map<string, Resolved>();
   /** undefined: the place did not change, leave the element as built. */
@@ -240,22 +266,8 @@ export function applyLiveImages(res: Response, delta: LiveMap | null, method: st
     }
     return memo.get(place);
   };
-  let block = BLOCKS.get(delta);
-  if (block === undefined) {
-    block = `<script type="application/json" id="${LIVE_DATA_ID}">${encodeLiveMap(delta)}</script>`;
-    BLOCKS.set(delta, block);
-  }
-  const data = block;
-  let added = false;
-
   const rewritten = new HTMLRewriter()
-    .on("head", {
-      element(el) {
-        if (added) return;
-        added = true;
-        el.append(data, { html: true });
-      },
-    })
+    .on("head", head)
     .on("img[data-live]", {
       element(el) {
         const r = resolve(el.getAttribute("data-live"));

@@ -17,6 +17,20 @@
   X-Frame-Options: SAMEORIGIN
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; media-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests
 
+# Default photos, logos and the favicon: one day in the browser cache. Their names
+# are not content-hashed, so a replaced default must reach visitors within a day.
+# Without a rule static assets get "public, max-age=0, must-revalidate"
+# (https://developers.cloudflare.com/workers/static-assets/headers/), which costs a
+# round trip per photo on every visit. Not set on /* (matching rules join with commas).
+/demo/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/favicon.ico
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
 

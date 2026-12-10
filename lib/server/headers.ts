@@ -2,9 +2,12 @@
 // photos from R2). Static files straight from Workers Static Assets get the
 // same headers from public/_headers, because `_headers` does not apply to
 // responses made by Worker code. Keep both in step.
+// Pages are pre-rendered, so a per-request nonce is not possible (Next.js CSP guide: nonces need dynamic
+// rendering); the policy lists the SHA-256 of each inline block instead. The hashes come from the build
+// manifest (scripts/page-manifest.mjs, looked up by the page's ETag in worker/index.ts), so a page view
+// does not read the HTML; a page missing from it is hashed here at runtime, with the same rules.
 // Dashboard policy: no script or style may run unless it is a file from this site or an inline block
-// whose SHA-256 is listed. The dashboard pages are pre-rendered, so a per-request nonce is not possible
-// (Next.js CSP guide: nonces need dynamic rendering); each page response is hashed here instead.
+// whose SHA-256 is listed.
 const adminCsp = (scripts: string[] = [], styles: string[] = []) =>
   [
     "default-src 'self'",
@@ -61,18 +64,34 @@ const ADMIN: Record<string, string> = {
 
 export const isAdminPath = (pathname: string): boolean => pathname === "/admin" || pathname.startsWith("/admin/");
 
-/** Returns a copy of `response` with the site's security headers added (existing ones are kept, admin ones win). */
-export async function withSecurityHeaders(response: Response, pathname: string): Promise<Response> {
+/**
+ * What the build worked out for one pre-rendered page (scripts/page-manifest.mjs): script hashes (s), style
+ * hashes (t, dashboard only), the photo places on it (p), the Link header for a public page (l).
+ */
+export type PageInfo = { s: string[]; t: string[]; p: string[]; l: string | null; admin: boolean };
+
+/**
+ * Returns a copy of `response` with the site's security headers added (existing ones are kept, admin ones win).
+ * `info` is the page's build manifest entry, when there is one.
+ */
+export async function withSecurityHeaders(response: Response, pathname: string, info?: PageInfo): Promise<Response> {
   if (response.status === 101) return response;
   const admin = isAdminPath(pathname);
   let out: Response;
   let policy: string | null = null;
-  if ((response.headers.get("Content-Type") ?? "").includes("text/html")) {
+  const isHtml = (response.headers.get("Content-Type") ?? "").includes("text/html");
+  if (isHtml) {
     // Pre-rendered pages don't change while a Worker version runs: remember the policy per page and version
     // (the ETag is a hash of the page), and stream the body untouched on later requests instead of reading it.
     const etag = response.headers.get("ETag");
     const key = etag ? `${pathname} ${etag}` : null;
     policy = key ? (POLICIES.get(key) ?? null) : null;
+    if (!policy && info && response.status !== 304) {
+      // From the build manifest: the body is never read. (A 304 keeps the rule below exactly as before.)
+      policy = info.admin ? adminCsp(info.s, info.t) : siteCsp(info.s);
+      if (POLICIES.size > 256) POLICIES.clear();
+      if (key) POLICIES.set(key, policy);
+    }
     if (policy) {
       out = new Response(response.body, response);
     } else {
@@ -94,5 +113,9 @@ export async function withSecurityHeaders(response: Response, pathname: string):
   if (admin) for (const [name, value] of Object.entries(ADMIN)) out.headers.set(name, value);
   if (policy) out.headers.set("Content-Security-Policy", policy);
   else if (notModified) out.headers.delete("Content-Security-Policy");
+  // Public pages: preload the stylesheet, font and header photo (from the build manifest). The browser starts
+  // them with the headers, and Cloudflare can send them ahead as 103 Early Hints when that zone setting is on
+  // (https://developers.cloudflare.com/cache/advanced-configuration/early-hints/).
+  if (info?.l && !info.admin && response.status === 200 && isHtml && !out.headers.has("Link")) out.headers.set("Link", info.l);
   return out;
 }
