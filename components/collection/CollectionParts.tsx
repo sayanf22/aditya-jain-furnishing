@@ -70,6 +70,12 @@ export function CollectionMenu({ categories, current, here }: { categories: Cata
 // Columns for the type cards (the content column sits beside the sidebar on
 // desktops). Two or four types: two across; otherwise three.
 const COLS: Record<number, string> = { 1: "sm:grid-cols-2", 2: "sm:grid-cols-2", 4: "sm:grid-cols-2" };
+// Card photo widths, so the browser takes the smallest file that fills the card. Content column =
+// the screen minus the shell padding (1.25 / 2 / 2.5 / 3rem a side) and, from 1024px, the sidebar
+// and its gap (15.5 + 3.5rem; 17 + 5rem from 1280px); then the columns and their gaps (1.5rem, 2rem
+// from 1024px). Wider screens have more padding, so these never ask for less than the card shows.
+const WIDE_SIZES = "(min-width: 1280px) calc((100vw - 30rem) / 2), (min-width: 1024px) calc((100vw - 26rem) / 2), (min-width: 640px) calc((100vw - 5.5rem) / 2), calc(100vw - 2.5rem)";
+const THIRD_SIZES = "(min-width: 1280px) calc((100vw - 32rem) / 3), (min-width: 1024px) calc((100vw - 28rem) / 3), (min-width: 640px) calc((100vw - 5.5rem) / 2), calc(100vw - 2.5rem)";
 
 /** Cards for the types inside a page: photo, heading (or name), description, what's inside. */
 export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headingId: string }) {
@@ -86,7 +92,7 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
               image={n.image}
               place={n.place}
               alt=""
-              sizes={wide ? "(min-width: 1024px) 34vw, (min-width: 640px) 46vw, 100vw" : "(min-width: 1024px) 23vw, (min-width: 640px) 46vw, 100vw"}
+              sizes={wide ? WIDE_SIZES : THIRD_SIZES}
               className={`node-tile-img overflow-hidden rounded-[1.35rem] ${wide ? "aspect-[16/10]" : "aspect-[4/3]"}`}
               delay={Math.min(i, 6)}
             />

@@ -85,7 +85,9 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
         <LiveImg
           place={category.place}
           image={category.image}
-          sizes="(min-width: 1024px) 34rem, 80vw"
+          // Below 1024px the card is at most 20rem wide and 26rem tall, and a 4:5 photo covering it is
+          // 20.8rem wide, so 21rem whatever the screen width (80vw asked tablets for twice the pixels).
+          sizes="(min-width: 1024px) 34rem, 21rem"
           alt=""
           loading="lazy"
           decoding="async"

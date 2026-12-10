@@ -56,6 +56,18 @@ const WORK_WITH = {
 // Tailwind can find them). Six or more collections wrap onto a second row.
 const GRID_COLUMNS = ["lg:grid-cols-1", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4", "lg:grid-cols-5"];
 
+// Photo widths, so the browser takes the smallest file that fills the frame: the screen minus the
+// shell padding (1.25 / 2 / 2.5rem a side; more on wider screens, so these never ask for less than
+// shown), then columns and gaps. "Who we are" and the showroom share a row with the text from
+// 1024px (0.9 : 1 and 1.15 : 1, gap 5rem, 7rem from 1280px). Collection tiles: 2 columns on phones
+// (gap 0.75rem; an odd last tile spans both), 3 from 640px (gap 1rem), one per collection up to 5
+// from 1024px (gap 1.25rem).
+function tileSizes(count: number, spansRow: boolean) {
+  const cols = Math.max(1, Math.min(count, 5));
+  const phone = spansRow ? "calc(100vw - 2.5rem)" : "calc((100vw - 3.25rem) / 2)";
+  return `(min-width: 1024px) calc((100vw - ${5 + (cols - 1) * 1.25}rem) / ${cols}), (min-width: 640px) calc((100vw - 6rem) / 3), ${phone}`;
+}
+
 export default async function AboutPage() {
   const [settings, categories, photos] = await Promise.all([getSettings(), getCategories(), getSitePhotos()]);
   const contact = contactFrom(settings);
@@ -81,7 +93,7 @@ export default async function AboutPage() {
             image={photos("about.story").image}
             place={photos("about.story").place}
             alt={photos("about.story").alt ?? "Fabric swatches being looked through"}
-            sizes="(min-width: 1024px) 42vw, 100vw"
+            sizes="(min-width: 1280px) calc(47.4vw - 6.1rem), (min-width: 1024px) calc(47.4vw - 4.7rem), (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2.5rem)"
             className="aspect-[4/5] rounded-[1.75rem] lg:sticky lg:top-28 lg:rounded-[2.25rem]"
           />
           <div>
@@ -144,7 +156,7 @@ export default async function AboutPage() {
                       image={c.image}
                       place={c.place}
                       alt=""
-                      sizes="(min-width: 1024px) 19vw, (min-width: 640px) 31vw, 50vw"
+                      sizes={tileSizes(categories.length, i === categories.length - 1 && categories.length % 2 === 1)}
                       className={`rounded-[1.25rem] lg:rounded-[1.5rem] ${i === categories.length - 1 && categories.length % 2 === 1 ? "aspect-[2/1] sm:aspect-[4/5]" : "aspect-[4/5]"}`}
                       delay={i}
                     />
@@ -211,7 +223,7 @@ export default async function AboutPage() {
             image={photos("about.showroom").image}
             place={photos("about.showroom").place}
             alt={photos("about.showroom").alt ?? "Inside a furnished room"}
-            sizes="(min-width: 1024px) 52vw, 100vw"
+            sizes="(min-width: 1280px) calc(53.5vw - 6.9rem), (min-width: 1024px) calc(53.5vw - 5.3rem), (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2.5rem)"
             className="aspect-[4/3] rounded-[1.75rem] lg:order-2 lg:rounded-[2.25rem]"
           />
           <div>

@@ -6,6 +6,7 @@
 // legal row with the "Made by whycreatives.in" credit.
 import { enquiryMessage, mapsLink, phoneLink, whatsappLink, type ContactInfo } from "@/lib/contact";
 import type { Category } from "@/lib/content";
+import { logoSrcSet } from "@/lib/logo";
 import { NAV } from "@/lib/nav";
 import { ArrowUpRightIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "./icons";
 
@@ -21,8 +22,21 @@ export function SiteFooter({ contact, categories }: Props) {
       <div className="shell pt-16 sm:pt-20 lg:pt-24">
         <div className="grid gap-12 lg:grid-cols-[1.1fr_1fr] lg:items-end">
           <div>
+            {/* On short pages the footer is near the first screen, so its logo loads with the page:
+                srcset (lib/logo.ts) lets it take the file for its shown width, h-14 / h-16 / h-[4.5rem]
+                at 600:209, and h-[4.5rem] again where the root font size grows (globals.css). */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-light.webp" alt={contact.businessName} width={600} height={209} loading="lazy" decoding="async" className="h-14 w-auto sm:h-16 lg:h-[4.5rem]" />
+            <img
+              src="/brand/logo-light.webp"
+              srcSet={logoSrcSet("logo-light")}
+              sizes="(min-width: 2800px) 311px, (min-width: 2200px) 259px, (min-width: 1800px) 233px, (min-width: 1024px) 207px, (min-width: 640px) 184px, 161px"
+              alt={contact.businessName}
+              width={600}
+              height={209}
+              loading="lazy"
+              decoding="async"
+              className="h-14 w-auto sm:h-16 lg:h-[4.5rem]"
+            />
             <p className="mt-6 max-w-sm text-[0.98rem] leading-relaxed text-ivory/80">
               Your destination for fabrics and home furnishings in Kirti Nagar, New Delhi.
             </p>

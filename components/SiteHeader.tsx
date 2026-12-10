@@ -11,9 +11,14 @@
 // trap the fixed panel inside the header's own box.
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
+import { logoSrcSet } from "@/lib/logo";
 import { hasPhotoHeader, isCurrent, NAV } from "@/lib/nav";
 import { ArrowRightIcon, PhoneIcon, WhatsAppIcon } from "./icons";
 import { SiteLink } from "./SiteLink";
+
+// Shown logo width: h-10 / h-12 / h-14 at 600:209, and h-14 again on the wide screens where the
+// root font size grows (112.5%, 125%, 150% in globals.css).
+const LOGO_SIZES = "(min-width: 2800px) 242px, (min-width: 2200px) 201px, (min-width: 1800px) 181px, (min-width: 1024px) 161px, (min-width: 640px) 138px, 115px";
 
 type Props = {
   brand: string;
@@ -93,11 +98,16 @@ export function SiteHeader({ brand, phoneHref, whatsappHref, address }: Props) {
 
           {/* The client's logo. Over a photo its black parts turn white
               (logo-light); on the solid header it shows as sent. The two
-              cross-fade with the header background. */}
+              cross-fade with the header background. Both come in
+              several widths (lib/logo.ts); sizes is the
+              shown width at h-10 / h-12 / h-14 (600:209), so a phone takes
+              the 360 px file and a laptop the 180 px one. */}
           <SiteLink href="/" className="relative block justify-self-center" aria-label={`${brand}, home`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/brand/logo-color.webp"
+              srcSet={logoSrcSet("logo-color")}
+              sizes={LOGO_SIZES}
               alt=""
               width={600}
               height={209}
@@ -108,6 +118,8 @@ export function SiteHeader({ brand, phoneHref, whatsappHref, address }: Props) {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src="/brand/logo-light.webp"
+                srcSet={logoSrcSet("logo-light")}
+                sizes={LOGO_SIZES}
                 alt=""
                 width={600}
                 height={209}

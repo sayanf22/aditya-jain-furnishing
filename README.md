@@ -28,6 +28,7 @@ Stand-in images are already in `public/demo/`. To download them again: `npm run 
 | `npm run db:migrate:local` | Applies the migrations to the four local D1 databases |
 | `npm run db:seed:demo` | Fills the local database with the design-preview content |
 | `npm run stock` | Downloads and converts the stand-in stock images (the site has no video) |
+| `node scripts/stock/logo-sizes.mjs` | Writes the 180, 360 and 540 px copies of `public/brand/logo-color.webp` and `logo-light.webp` that the header and footer logos list in srcset (`lib/logo.ts`). Run again after the 600 px logos change |
 | `npm run perf -- <url>` | Phone-profile speed check (LCP, layout shift, blocking time, bytes) |
 | `npm run cpu -- <routes…>` | Local estimate of Worker CPU time per request (needs `npx wrangler dev --port 8787 --local --inspector-port 9230` after an OpenNext build) |
 | `npm run cpu -- rsc:/about` / `FRAMES=1` / `DELTA=1` | `rsc:` asks for the page data of a client navigation (header `RSC: 1`); `FRAMES=1` adds the 14 functions with the most own CPU time per route; `DELTA=1` signs in to the local dashboard, hides the Curtains & Blinds card photo so the live photo list is not empty while measuring, and puts it back afterwards. "first request" on a freshly started Worker is the cold security-header cache |

@@ -87,7 +87,9 @@ export default async function ContactPage() {
                 image={photos("contact.showroom").image}
                 place={photos("contact.showroom").place}
                 alt={photos("contact.showroom").alt ?? "Inside a furnished room"}
-                sizes="(min-width: 1024px) 40vw, 100vw"
+                // The left column from 1024px (1 : 1.15, gap 4rem, 6rem from 1280px), otherwise the
+                // page width; minus the shell padding (1.25 / 2 / 2.5 / 3rem a side).
+                sizes="(min-width: 1280px) calc(46.6vw - 5.5rem), (min-width: 1024px) calc(46.6vw - 4.1rem), (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2.5rem)"
                 className="live-hide-empty aspect-[16/9]"
                 cover="var(--color-night)"
                 delay={options.length + 1}

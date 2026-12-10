@@ -6,6 +6,7 @@
 // Pre-rendered at build time from D1, so a visit doesn't render anything on
 // the Worker.
 import { Suspense } from "react";
+import { preload } from "react-dom";
 import { Categories } from "@/components/home/Categories";
 import { Hero } from "@/components/home/Hero";
 import { Marquee } from "@/components/home/Marquee";
@@ -38,6 +39,13 @@ export default async function Home() {
   const home = await getHomeContent();
   const whatsappBase = whatsappLink(home.contact);
   const city = home.contact.addressLine2.split(" ").slice(0, -1).join(" ") || home.contact.addressLine2;
+  // The first slide's photo as a resource hint in the page's route data. React adds one by itself for
+  // an <img> drawn on the server (PageHero's header photo has it), but Hero is a client component, so
+  // without this a visitor coming back to Home from another page would only start the photo once
+  // React has drawn the slide. Same srcset and sizes as the slide's <img>, so the HTML still has a
+  // single preload for it (React keys image preloads by those two).
+  const first = home.heroSlides[0]?.image;
+  if (first) preload(first.src, { as: "image", imageSrcSet: first.srcSet, imageSizes: "100vw", fetchPriority: "high" });
 
   // Each section is its own Suspense boundary. The HTML is complete either
   // way (the page is pre-rendered), but React can then hydrate the sections

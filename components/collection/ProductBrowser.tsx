@@ -52,6 +52,13 @@ type Props = {
 
 /** Cards shown at first, and added by each "Show more". */
 const PAGE = 12;
+// Photo widths, so the browser takes the smallest file that fills the frame. Grid: the content column
+// (screen minus shell padding and, from 1024px, the sidebar and its gap; see CollectionParts.tsx)
+// split into 2 / 3 / 4 columns with their gaps (1rem, 1.5rem from 640px, 2rem from 1024px).
+// Viewer: the full width on phones (minus p-3), 94vw from 640px (minus p-4), and from 768px the
+// photo column, 1.25 of 2.25 parts of min(68rem, 94vw).
+const GRID_SIZES = "(min-width: 1280px) calc((100vw - 34rem) / 4), (min-width: 1024px) calc((100vw - 30rem) / 4), (min-width: 768px) calc((100vw - 7rem) / 3), (min-width: 640px) calc((100vw - 5.5rem) / 2), calc((100vw - 3.5rem) / 2)";
+const VIEWER_SIZES = "(min-width: 1157px) 40rem, (min-width: 768px) calc(52.3vw - 2rem), (min-width: 640px) calc(94vw - 2rem), calc(100vw - 1.5rem)";
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function ProductBrowser({ products, groups, allLabel, whatsappBase, showCollection = false, headingId }: Props) {
@@ -227,7 +234,7 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
                   place={p.place}
                   image={photo(p)}
                   alt={p.photoAlt}
-                  sizes="(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 48vw"
+                  sizes={GRID_SIZES}
                   className="product-frame rounded-[1.1rem] sm:rounded-[1.35rem]"
                   hover
                 />
@@ -319,7 +326,7 @@ export function ProductBrowser({ products, groups, allLabel, whatsappBase, showC
                     place={open.place}
                     image={photo(open)}
                     alt={open.photoAlt}
-                    sizes="(min-width: 768px) 40rem, 100vw"
+                    sizes={VIEWER_SIZES}
                     className="rounded-[1.25rem]"
                     eager
                     zoom={zoom}
@@ -426,6 +433,7 @@ function ProductFrame({
         alt=""
         aria-hidden="true"
         loading={loading}
+        decoding="async"
         className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl"
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}

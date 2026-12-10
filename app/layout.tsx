@@ -90,7 +90,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     // suppressHydrationWarning: the inline script below adds the "js" class
     // before React loads, so the class list differs from the server HTML on
     // purpose. This only silences that one attribute on <html>.
-    <html lang="en-IN" className={instrument.variable} suppressHydrationWarning>
+    // data-scroll-behavior="smooth": globals.css scrolls smoothly, and since Next.js 16 that also applies
+    // to route changes unless this attribute is set (node_modules/next/dist/docs/01-app/02-guides/
+    // upgrading/version-16.md, "Scroll Behavior Override"). With it, a new page and Back/Forward start at
+    // once at their scroll position, so the header photo is in view straight away; in-page links (#visit,
+    // #enquire) still scroll smoothly, and the reduced-motion rule in globals.css keeps those instant.
+    <html lang="en-IN" className={instrument.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         {/* Marks that JavaScript runs, so scroll-reveal styles only apply then. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
