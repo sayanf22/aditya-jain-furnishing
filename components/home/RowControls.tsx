@@ -22,6 +22,7 @@ export function RowControls({ targetId, label, names }: { targetId: string; labe
   const pressed = useRef<"prev" | "next" | null>(null);
   const prevButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const row = document.getElementById(targetId);
@@ -100,6 +101,67 @@ export function RowControls({ targetId, label, names }: { targetId: string; labe
       },
     };
 
+    // A sideways swipe on the controls under the row moves the row with the finger, then snaps
+    // to the next or previous card (or back, for a short swipe). Up/down swipes still scroll the
+    // page (touch-action: pan-y on the controls). A tap after a swipe is not taken as a press.
+    const area = box.current;
+    let drag: { x: number; y: number; left: number; from: number; moving: boolean; id: number } | null = null;
+    let swallowClick = false;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" || !e.isPrimary) return;
+      drag = { x: e.clientX, y: e.clientY, left: row.scrollLeft, from: current(), moving: false, id: e.pointerId };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.moving) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          drag = null; // a page scroll
+          return;
+        }
+        if (Math.abs(dx) < 8) return;
+        drag.moving = true;
+        area?.setPointerCapture(e.pointerId);
+        row.style.scrollSnapType = "none";
+        row.style.scrollBehavior = "auto";
+      }
+      row.scrollLeft = drag.left - dx;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { moving, x, from } = drag;
+      drag = null;
+      if (!moving) return;
+      swallowClick = true;
+      window.setTimeout(() => (swallowClick = false), 350);
+      const dx = e.clientX - x;
+      const target = Math.abs(dx) > 40 ? from + (dx < 0 ? 1 : -1) : nearest(row.scrollLeft);
+      row.style.scrollBehavior = "";
+      api.current?.go(target);
+      // Snap back on once the scroll to the card has started, so it doesn't jump.
+      window.setTimeout(() => (row.style.scrollSnapType = ""), 450);
+    };
+    const onCancel = () => {
+      if (drag?.moving) {
+        row.style.scrollBehavior = "";
+        api.current?.go(nearest(row.scrollLeft));
+        window.setTimeout(() => (row.style.scrollSnapType = ""), 450);
+      }
+      drag = null;
+    };
+    const onClickCapture = (e: MouseEvent) => {
+      if (swallowClick) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    area?.addEventListener("pointerdown", onDown);
+    area?.addEventListener("pointermove", onMove);
+    area?.addEventListener("pointerup", onUp);
+    area?.addEventListener("pointercancel", onCancel);
+    area?.addEventListener("click", onClickCapture, true);
+
     measure();
     settled = current();
     row.addEventListener("scroll", onScroll, { passive: true });
@@ -110,6 +172,13 @@ export function RowControls({ targetId, label, names }: { targetId: string; labe
       row.removeEventListener("scroll", onScroll);
       row.removeEventListener("scrollend", settle);
       observer.disconnect();
+      area?.removeEventListener("pointerdown", onDown);
+      area?.removeEventListener("pointermove", onMove);
+      area?.removeEventListener("pointerup", onUp);
+      area?.removeEventListener("pointercancel", onCancel);
+      area?.removeEventListener("click", onClickCapture, true);
+      row.style.scrollSnapType = "";
+      row.style.scrollBehavior = "";
       cancelAnimationFrame(frame);
       window.clearTimeout(debounce);
       api.current = null;
@@ -134,15 +203,16 @@ export function RowControls({ targetId, label, names }: { targetId: string; labe
   const arrow =
     "row-arrow inline-flex h-12 w-12 touch-manipulation items-center justify-center rounded-full border border-ink/15 bg-white text-ink transition-[opacity,background-color,color,border-color] duration-300 hover:border-ink hover:bg-ink hover:text-white disabled:pointer-events-none disabled:opacity-30";
   return (
-    // Phones: dots on one line, then Previous, the count and Next; the right padding keeps all of
-    // it left of the floating contact button. Tablets: one centred line.
-    <div className="mt-1 flex flex-wrap items-center pr-[3.75rem] sm:mt-2 sm:justify-center sm:gap-3 sm:pr-0 lg:hidden" role="group" aria-label={label}>
-      <div className="-ml-3 flex basis-full flex-wrap sm:ml-0 sm:basis-auto">
+    // Phones: the dots on one line (each dot's tap area narrows on small screens so six fit),
+    // then Previous, the count and Next, kept left of the floating contact button. Tablets: one
+    // centred line. The whole area also takes sideways swipes (see above).
+    <div ref={box} className="mt-1 flex touch-pan-y flex-wrap items-center select-none sm:mt-2 sm:justify-center sm:gap-3 lg:hidden" role="group" aria-label={label}>
+      <div className="-ml-3 flex basis-full flex-nowrap sm:ml-0 sm:basis-auto">
         {names.map((name, i) => (
           <button
             key={i}
             type="button"
-            className="group inline-flex h-11 w-11 touch-manipulation items-center justify-center"
+            className="group inline-flex h-11 w-11 min-w-0 shrink items-center justify-center"
             aria-label={`Show ${name}`}
             aria-current={i === active ? "true" : undefined}
             onClick={() => api.current?.go(i)}
@@ -155,7 +225,7 @@ export function RowControls({ targetId, label, names }: { targetId: string; labe
           </button>
         ))}
       </div>
-      <div className="mt-1 flex items-center gap-3 sm:mt-0">
+      <div className="mt-1 flex items-center gap-3 pr-[3.75rem] sm:mt-0 sm:pr-0">
         <button
           ref={prevButton}
           type="button"
