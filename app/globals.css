@@ -301,6 +301,14 @@ address {
   .js .cat-card[data-reveal][data-shown] {
     transform: none;
   }
+  /* The whole row comes in once any card in it is shown (still one after
+     another, by --reveal-delay). The next card only peeks in at the right
+     edge, too little of it for the observer to count it as on screen, so on
+     its own it would stay invisible until swiped to. */
+  .js .cat-row:has(.cat-card[data-shown]) .cat-card[data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
 }
 @media (min-width: 1024px) {
   .cat-item {
@@ -1341,6 +1349,7 @@ address {
     transition-delay: 0s !important;
   }
   .js [data-reveal],
+  .js .cat-card[data-reveal],
   .js [data-words] .word-in {
     opacity: 1;
     transform: none;

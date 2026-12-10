@@ -6,13 +6,17 @@
 // card widens it, then its subcategories rise in one by one (see
 // "Category cards" in globals.css). Each card has one name, one list and
 // one button, so nothing is ever drawn twice on top of itself. On phones
-// and tablets the cards sit in a swipe row with the subcategories shown.
+// and tablets the cards sit in a swipe row with the subcategories shown:
+// each card is 72% of a phone's width, so the next one peeks in at the
+// right, and Previous / Next, one dot per card and a "1 / 6" count sit
+// right under the row (RowControls). Without JavaScript the row still swipes.
 import type { CSSProperties } from "react";
 import type { Category } from "@/lib/content";
 import { ArrowRightIcon } from "../icons";
 import { LiveImg } from "../LivePhoto";
 import { Words } from "../Words";
 import { RowArrows } from "./RowArrows";
+import { RowControls } from "./RowControls";
 
 // How many cards fit one desktop row. Up to this many sit in the widening row (as designed);
 // fewer are centred at the same card size; more become a slider with arrows.
@@ -58,6 +62,7 @@ export function Categories({ categories }: { categories: Category[] }) {
               <CategoryCard key={cat.id} category={cat} index={i} slider={slider} />
             ))}
           </div>
+          <RowControls targetId="cat-row" label="Browse the collections" names={categories.map((c) => c.name)} />
         </div>
         {slider && <RowArrows targetId="cat-row" label="Browse the collections" />}
       </div>
@@ -70,7 +75,7 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
   const subs = category.subcategories;
 
   return (
-    <div className={`cat-item w-[78vw] max-w-[20rem] shrink-0 snap-start sm:w-[18rem] lg:max-w-none lg:px-2.5 ${slider ? "cat-item--slide lg:w-1/6" : "lg:w-auto"}`}>
+    <div data-index={index} className={`cat-item w-[72vw] max-w-[20rem] shrink-0 snap-start sm:w-[18rem] lg:max-w-none lg:px-2.5 ${slider ? "cat-item--slide lg:w-1/6" : "lg:w-auto"}`}>
       <article
         // Dark with no photo; stone behind a photo (".cat-card:has(...)" in globals.css), so the
         // colour follows the photo even when it changes after the build (lib/live-images.ts).
@@ -85,11 +90,14 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
         <LiveImg
           place={category.place}
           image={category.image}
-          // Below 1024px the card is at most 20rem wide and 26rem tall, and a 4:5 photo covering it is
-          // 20.8rem wide, so 21rem whatever the screen width (80vw asked tablets for twice the pixels).
-          sizes="(min-width: 1024px) 34rem, 21rem"
+          // Tablets: the card is 18rem x 26rem and a 4:5 photo covering it is 20.8rem wide, so 21rem.
+          // Phones: the card's own width (72vw, at most 20rem), so a typical 390 px Android phone
+          // (2.6-2.75x pixels) gets the 800 file instead of the 1200 one and the card in view is
+          // drawn sooner on a slow line.
+          sizes="(min-width: 1024px) 34rem, (min-width: 640px) 21rem, 72vw"
           alt=""
-          loading="lazy"
+          // The first card is the one in view on a phone: it loads with the page; the rest wait.
+          loading={index === 0 ? "eager" : "lazy"}
           decoding="async"
           className="cat-img absolute inset-y-0 left-1/2 -z-10 h-full w-full max-w-none object-cover lg:w-[34rem]"
         />

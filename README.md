@@ -41,6 +41,7 @@ Stand-in images are already in `public/demo/`. To download them again: `npm run 
 | `node scripts/headers-check.mjs [base]` | Local Worker only: each page's CSP lists exactly its inline script (dashboard: and style) hashes, the page is in the manifest, public pages send a Link header whose files load, a 304 has no CSP, `/demo`, `/brand` and `/favicon.ico` have the one-day cache, `/m/` and `/_next/static/` stay immutable |
 | `node scripts/server-timing.mjs <base> <routes…>` | Local Worker response times per route |
 | `node scripts/interaction-check.mjs` | Checks Home page interactions and animation frame timing |
+| `node scripts/categories-row-check.mjs [base] [expectedCount]` | Home collections row: desktop row or slider for the number of cards; at 390 and 820 px the next card peeks in and is drawn, dots, count and Previous/Next work (44 px targets, clear of the floating button), a dot jumps at once with reduced motion |
 | `node scripts/enquiry-check.mjs` | Checks `/api/enquiry`: valid B2C and B2B saved, bad input, honeypot, other-site post, non-JSON, oversized body, rate limit, GET. Clean up afterwards with `npx wrangler d1 execute ENQ_DB --local --command "DELETE FROM enquiries WHERE source='check' OR name='UI Check'"` |
 | `node scripts/request-count.mjs` | Worker requests vs free static files for one visit |
 | `node scripts/screens.mjs` | Section-by-section screenshots at 390 px and 1440 px (into `.stock/screens/`) |
