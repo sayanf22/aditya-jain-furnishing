@@ -13,7 +13,7 @@ import type { BrowserProduct } from "./ProductBrowser";
 
 /** What a collection holds, as small chips: "4 Types" "69 Designs" (types only when it has any). */
 export function Counts({ types: t, designs: d, className = "" }: { types: number; designs: number; className?: string }) {
-  const chip = "count-chip inline-flex h-7 items-center gap-1.5 rounded-full border border-ink/10 bg-white/80 px-3 text-[0.68rem] font-semibold tracking-[0.12em] text-muted uppercase";
+  const chip = "count-chip inline-flex h-7 items-center gap-1.5 rounded-full border border-ink/10 bg-ivory px-3 text-[0.68rem] font-semibold tracking-[0.12em] text-muted uppercase";
   return (
     <span className={`flex flex-wrap items-center gap-2 ${className}`}>
       {t > 0 && (
@@ -98,28 +98,29 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
   const cols = COLS[nodes.length] ?? "sm:grid-cols-2 lg:grid-cols-3";
   const wide = nodes.length <= 2 || nodes.length === 4;
   return (
-    <ul aria-labelledby={headingId} className={`mt-6 grid gap-x-6 gap-y-9 sm:mt-8 sm:gap-y-10 lg:gap-x-8 ${cols}`}>
+    <ul aria-labelledby={headingId} className={`mt-6 grid auto-rows-fr gap-4 sm:mt-8 sm:gap-5 lg:gap-6 ${cols}`}>
       {nodes.map((n, i) => (
-        <li key={n.id}>
-          {/* Photo above, text below, with the same photo shape on every screen (16:10 for
-              wide cards, 4:3 otherwise): phones show the whole card photo as desktops do. */}
-          <a href={n.href} className="type-card group block">
+        <li key={n.id} className="min-w-0">
+          {/* One white card per type, all the same height in a row: the photo inset at the top
+              (the same shape on every screen, 16:10 for wide cards, 4:3 otherwise), then the
+              name, description and counts, with the counts and arrow on the card's bottom line. */}
+          <a href={n.href} className="type-card group flex h-full flex-col rounded-[1.6rem] border border-ink/8 bg-white p-2.5 sm:p-3">
             <RevealImage
               image={n.image}
               place={n.place}
               alt=""
               sizes={wide ? WIDE_SIZES : THIRD_SIZES}
-              className={`node-tile-img overflow-hidden rounded-[1.35rem] ${wide ? "aspect-[16/10]" : "aspect-[4/3]"}`}
+              className={`node-tile-img overflow-hidden rounded-[1.2rem] ${wide ? "aspect-[16/10]" : "aspect-[4/3]"}`}
               delay={Math.min(i, 6)}
             />
-            <span className="mt-4 flex min-w-0 flex-1 items-start justify-between gap-4 px-0.5">
-              <span className="min-w-0">
-                <span className="block text-[1.1rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.2rem]">{n.title}</span>
-                {n.description && <span className="mt-1 block text-[0.86rem] leading-snug text-ink-soft sm:mt-1.5 sm:text-[0.9rem] sm:leading-relaxed">{n.description}</span>}
-                <Counts types={n.children.length} designs={n.productCount} className="mt-3" />
-              </span>
-              <span className="type-card-arrow mt-0.5 hidden h-9 w-9 shrink-0 sm:flex items-center justify-center rounded-full border border-ink/12 text-ink">
-                <ArrowRightIcon className="h-4 w-4" />
+            <span className="flex min-w-0 flex-1 flex-col px-2.5 pt-5 pb-2.5 sm:px-4 sm:pt-6 sm:pb-4">
+              <span className="block text-[1.12rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.25rem]">{n.title}</span>
+              {n.description && <span className="mt-1.5 block text-[0.88rem] leading-relaxed text-ink-soft sm:text-[0.92rem]">{n.description}</span>}
+              <span className="mt-auto flex items-center justify-between gap-3 pt-5">
+                <Counts types={n.children.length} designs={n.productCount} />
+                <span className="type-card-arrow flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/12 text-ink">
+                  <ArrowRightIcon className="h-4 w-4" />
+                </span>
               </span>
             </span>
           </a>

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ENQUIRY_TYPES, INTERESTS, enquiryTypeOf, validateEnquiry, type EnquiryTypeKey, type FieldErrors } from "@/lib/enquiry-rules";
 import { CheckIcon, SendIcon } from "./icons";
 
-type Props = { source: string; whatsappHref: string | null };
+type Props = { source: string; whatsappHref: string | null; className?: string };
 
 type State = "idle" | "sending" | "sent" | "error";
 
@@ -24,10 +24,13 @@ declare global {
   }
 }
 
+// "pick": where the browser supports a styleable select (Chrome 135+, Safari 27+), the list opens
+// as a white panel with a short fade and slide (globals.css). Elsewhere the phone's or browser's
+// own list opens, with the arrow below.
 const SELECT =
-  "field appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%235e554c%22 stroke-width=%221.8%22 stroke-linecap=%22round%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:1.1rem] bg-[right_1rem_center] bg-no-repeat pr-10";
+  "field pick appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%235e554c%22 stroke-width=%221.8%22 stroke-linecap=%22round%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:1.1rem] bg-[right_1rem_center] bg-no-repeat pr-10";
 
-export function EnquiryForm({ source, whatsappHref }: Props) {
+export function EnquiryForm({ source, whatsappHref, className = "" }: Props) {
   const [enquiryType, setEnquiryType] = useState<EnquiryTypeKey | "">("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [state, setState] = useState<State>("idle");
@@ -103,7 +106,7 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
 
   if (state === "sent") {
     return (
-      <div className="look-panel-in flex min-h-[26rem] flex-col items-center justify-center rounded-[1.75rem] bg-white p-8 text-center shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)]" role="status">
+      <div className={`look-panel-in flex min-h-[26rem] flex-col items-center justify-center rounded-[1.75rem] bg-white p-8 text-center shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)] ${className}`} role="status">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-terracotta text-white">
           <CheckIcon className="h-8 w-8" />
         </span>
@@ -124,26 +127,20 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
     <form
       noValidate
       onSubmit={onSubmit}
-      // Phones: straight on the sand panel (white fields), so the fields and the 300px security
-      // check get the full width. From 640px: a white card.
-      className="min-w-0 sm:rounded-[1.75rem] sm:bg-white sm:p-8 sm:shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)] lg:grid lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-14 lg:p-12 xl:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] xl:gap-20"
+      className={`flex min-w-0 flex-col rounded-[1.75rem] bg-white p-5 shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)] sm:p-8 lg:p-10 ${className}`}
       aria-labelledby="enquiry-form-title"
       aria-describedby={problem ? "enquiry-problem" : "enquiry-form-intro"}
     >
-      {/* Heading: above the fields on phones and tablets, beside them on desktops. */}
-      <div className="lg:self-start">
-        <h2 id="enquiry-form-title" className="text-[1.4rem] leading-[1.2] font-medium tracking-[-0.01em] text-balance sm:text-[1.7rem] lg:text-[2rem]">
-          Let’s Discuss Your Furnishing Requirements
-        </h2>
-        {/* Phones keep just the heading: less to read before the fields. */}
-        <p id="enquiry-form-intro" className="mt-4 hidden max-w-xl text-[0.95rem] leading-relaxed text-ink-soft sm:block">
-          Whether you need upholstery fabrics, curtains, blinds or materials for a larger project, share your requirements with us.
-        </p>
-      </div>
+      <h2 id="enquiry-form-title" className="text-[1.3rem] leading-snug font-medium text-balance sm:text-[1.5rem]">
+        Let’s Discuss Your Furnishing Requirements
+      </h2>
+      {/* Phones keep just the heading: less to read before the fields. */}
+      <p id="enquiry-form-intro" className="mt-2 hidden text-[0.92rem] leading-relaxed text-ink-soft sm:block">
+        Whether you need upholstery fabrics, curtains, blinds or materials for a larger project, share your requirements with us.
+      </p>
 
-      <div className="mt-7 min-w-0 lg:mt-0">
-      <Group n={1} title="Your enquiry">
-        <div className="sm:col-span-2">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5">
+        <div className="min-w-0 sm:col-span-2">
           <Field label="Type of Enquiry" hint="Please select the option that best describes your enquiry." error={errors.enquiryType} htmlFor="eq-type">
             <select
               id="eq-type"
@@ -195,6 +192,24 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
           </div>
         </div>
 
+        <Field label="Your name" error={errors.name} htmlFor="eq-name">
+          <input id="eq-name" name="name" className="field" autoComplete="name" maxLength={80} aria-invalid={Boolean(errors.name)} required />
+        </Field>
+        <Field label="Mobile number" error={errors.phone} htmlFor="eq-phone">
+          <input
+            id="eq-phone"
+            name="phone"
+            className="field"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="10-digit mobile"
+            maxLength={16}
+            aria-invalid={Boolean(errors.phone)}
+            required
+          />
+        </Field>
+
         <Field label="Interested In" hint="Select the furnishing categories you are interested in." error={errors.interest} htmlFor="eq-interest" wide>
           <select id="eq-interest" name="interest" defaultValue="" className={SELECT} aria-describedby="eq-interest-hint" aria-invalid={Boolean(errors.interest)}>
             <option value="">Choose one (optional)</option>
@@ -224,26 +239,6 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
             aria-invalid={Boolean(errors.message)}
           />
         </Field>
-      </Group>
-
-      <Group n={2} title="Your details">
-        <Field label="Your name" error={errors.name} htmlFor="eq-name">
-          <input id="eq-name" name="name" className="field" autoComplete="name" maxLength={80} aria-invalid={Boolean(errors.name)} required />
-        </Field>
-        <Field label="Mobile number" error={errors.phone} htmlFor="eq-phone">
-          <input
-            id="eq-phone"
-            name="phone"
-            className="field"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="10-digit mobile"
-            maxLength={16}
-            aria-invalid={Boolean(errors.phone)}
-            required
-          />
-        </Field>
 
         {/* Hidden from people; bots fill it in and are ignored. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -252,14 +247,15 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
             <input name="website" tabIndex={-1} autoComplete="off" />
           </label>
         </div>
-      </Group>
+      </div>
 
       {TURNSTILE_SITE_KEY && (
         <>
           <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="lazyOnload" />
-          {/* "flexible" fills the form's width (at least 300px); where the form is narrower than
-              that (very small phones) the compact widget is used instead, so nothing sticks out. */}
-          <div ref={turnstileBox} className="cf-turnstile mt-6 max-w-full" data-sitekey={TURNSTILE_SITE_KEY} />
+          {/* Shown only when Cloudflare needs the visitor to tick it ("interaction-only"); most
+              visitors never see it. When shown: "flexible" (the form's width, at least 300px), or
+              the compact widget where the form is narrower, so nothing sticks out. */}
+          <div ref={turnstileBox} className="cf-turnstile mt-4 max-w-full empty:mt-0" data-sitekey={TURNSTILE_SITE_KEY} data-appearance="interaction-only" />
         </>
       )}
 
@@ -269,7 +265,7 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
         </p>
       )}
 
-      <p className="mt-6 text-[0.85rem] leading-relaxed text-muted">Submit your details and requirements, and our team will get in touch with you.</p>
+      <p className="mt-auto pt-6 text-[0.85rem] leading-relaxed text-muted">Submit your details and requirements, and our team will get in touch with you.</p>
       <button
         type="submit"
         disabled={state === "sending"}
@@ -278,29 +274,13 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
         <SendIcon className="h-4 w-4" />
         {state === "sending" ? "Sending…" : "Send Enquiry"}
       </button>
-      </div>
     </form>
-  );
-}
-
-/** One part of the form: a numbered heading, then its fields (two across from 640px). */
-function Group({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-  return (
-    <fieldset className={`min-w-0 ${n > 1 ? "mt-8 border-t border-ink/10 pt-7" : ""}`}>
-      <legend className="float-left mb-5 flex w-full items-center gap-3 text-[0.72rem] font-semibold tracking-[0.18em] text-ink uppercase">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-terracotta text-[0.78rem] tracking-normal text-white" aria-hidden="true">
-          {n}
-        </span>
-        {title}
-      </legend>
-      <div className="clear-left grid gap-4 sm:grid-cols-2 sm:gap-5">{children}</div>
-    </fieldset>
   );
 }
 
 function Field({ label, hint, error, htmlFor, wide, children }: { label: string; hint?: string; error?: string; htmlFor: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className={wide ? "sm:col-span-2" : undefined}>
+    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
       <label htmlFor={htmlFor} className="block text-[0.78rem] font-semibold tracking-[0.06em] text-ink-soft">
         {label}
       </label>

@@ -982,8 +982,21 @@ address {
 .tree-branch > .tree-item.on-path:last-child::before {
   border-color: var(--color-terracotta);
 }
-/* Type cards (a page with more than two types inside): photo above, name
-   and what's inside below. */
+/* Type cards: one white card per type (photo inset at the top, name, description
+   and counts below); on hover the card lifts a little and casts a soft shadow. */
+.type-card {
+  transition:
+    transform 0.5s var(--ease-out-soft),
+    box-shadow 0.5s ease,
+    border-color 0.35s ease;
+}
+@media (hover: hover) {
+  .type-card:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: transparent;
+    box-shadow: 0 28px 56px -34px rgb(20 20 20 / 0.35);
+  }
+}
 .type-card .img-reveal-inner {
   transition: transform 1.9s var(--ease-out-soft);
 }
@@ -1252,6 +1265,126 @@ address {
 }
 .field[aria-invalid="true"] {
   border-color: #c40000;
+}
+
+/* About "Who we are": the rest of the client's text opens smoothly under
+   "Read more" where the browser can animate <details> (MDN ::details-content);
+   elsewhere it simply opens. */
+@supports selector(::details-content) {
+  .about-more {
+    interpolate-size: allow-keywords;
+  }
+  .about-more::details-content {
+    block-size: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      block-size 0.55s var(--ease-out-soft),
+      opacity 0.4s ease,
+      content-visibility 0.55s allow-discrete;
+  }
+  .about-more[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+/* Form dropdowns (".pick"). Where the browser supports a styleable select
+   (appearance: base-select; Chrome 135+, Safari 27+), the list opens as a
+   white panel under the field that fades and slides in, the arrow turns, and
+   the chosen option is marked in red. Other browsers keep their own list.
+   MDN: Learn web development > Customizable select. */
+@supports (appearance: base-select) {
+  .pick,
+  .pick::picker(select) {
+    appearance: base-select;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    background-image: none;
+    padding-right: 1rem;
+    font: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  .pick::picker-icon {
+    content: "";
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-left: auto;
+    background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%235e554c" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>') center / contain no-repeat;
+    transition: rotate 0.35s var(--ease-out-soft);
+  }
+  .pick:open::picker-icon {
+    rotate: 180deg;
+  }
+  .pick:open {
+    border-color: var(--color-terracotta);
+    box-shadow: 0 0 0 3px rgb(225 1 1 / 0.14);
+  }
+  .pick::picker(select) {
+    margin-block: 0.45rem;
+    padding: 0.4rem;
+    max-height: min(22rem, 55dvh);
+    border: 1px solid rgb(20 20 20 / 0.08);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 28px 60px -28px rgb(20 20 20 / 0.38);
+    opacity: 0;
+    translate: 0 -0.4rem;
+    scale: 0.98;
+    transform-origin: top center;
+    transition:
+      opacity 0.22s ease,
+      translate 0.32s var(--ease-out-soft),
+      scale 0.32s var(--ease-out-soft),
+      display 0.32s allow-discrete,
+      overlay 0.32s allow-discrete;
+  }
+  .pick:open::picker(select) {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  @starting-style {
+    .pick:open::picker(select) {
+      opacity: 0;
+      translate: 0 -0.4rem;
+      scale: 0.98;
+    }
+  }
+  .pick option {
+    padding: 0.7rem 0.85rem;
+    border-radius: 0.65rem;
+    font-size: 0.95rem;
+    color: var(--color-ink);
+    transition: background-color 0.2s ease;
+  }
+  .pick option:hover,
+  .pick option:focus-visible {
+    outline: none;
+    background: var(--color-sand);
+  }
+  .pick option:checked {
+    font-weight: 600;
+    color: var(--color-terracotta);
+  }
+  .pick option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--color-terracotta);
+  }
+  /* The "Choose one" prompt is not an option to pick. */
+  .pick option[value=""]:disabled {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick::picker(select),
+  .pick::picker-icon {
+    transition: none;
+  }
 }
 
 /* Header Call / Enquire: round icon buttons that open into a pill on hover

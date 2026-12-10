@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 import { PageHero } from "@/components/PageHero";
 import { RevealImage } from "@/components/RevealImage";
 import { SiteLink } from "@/components/SiteLink";
-import { ArrowRightIcon, ArrowUpRightIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "@/components/icons";
+import { ArrowRightIcon, ArrowUpRightIcon, ChevronDownIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "@/components/icons";
 import { Words } from "@/components/Words";
 import { enquiryMessage, mapsLink, phoneLink, whatsappLink } from "@/lib/contact";
 import { collectionCount, contactFrom, getCategories, getSettings, getSitePhotos, namesInText, sentenceCase } from "@/lib/content";
@@ -103,12 +103,27 @@ export default async function AboutPage() {
             <h2 id="who-title" className="mt-4 text-[2rem] leading-[1.12] font-medium sm:text-[2.6rem] lg:text-[3rem]" data-words>
               <Words parts={[categories.length > 0 ? collectionCount(categories.length) : "Our collections", { accent: "under one roof" }]} />
             </h2>
-            <div className="mt-6 max-w-xl space-y-4 text-[1.02rem] leading-relaxed text-ink-soft sm:text-[1.05rem]">
-              {WHO_WE_ARE.map((text, i) => (
-                <p key={i} data-reveal style={delay(Math.min(i + 2, 5))} className={i === WHO_WE_ARE.length - 1 ? "font-medium text-ink" : undefined}>
-                  {text}
-                </p>
-              ))}
+            {/* Less to read at first: the client's opening paragraph, the rest of their text
+                behind "Read more" (opens smoothly where supported), then their closing line. */}
+            <div className="mt-6 max-w-xl text-[1.02rem] leading-relaxed text-ink-soft sm:text-[1.05rem]">
+              <p data-reveal style={delay(2)}>
+                {WHO_WE_ARE[0]}
+              </p>
+              <details className="about-more group mt-4" data-reveal style={delay(3)}>
+                <summary className="inline-flex cursor-pointer list-none items-center gap-2 text-[0.8rem] font-semibold tracking-[0.1em] text-terracotta uppercase [&::-webkit-details-marker]:hidden">
+                  <span className="link-line group-open:hidden">Read more</span>
+                  <span className="link-line hidden group-open:inline">Show less</span>
+                  <ChevronDownIcon className="h-4 w-4 transition-transform duration-300 group-open:rotate-180" />
+                </summary>
+                <div className="space-y-4 pt-4">
+                  {WHO_WE_ARE.slice(1, -1).map((text, i) => (
+                    <p key={i}>{text}</p>
+                  ))}
+                </div>
+              </details>
+              <p className="mt-5 font-medium text-ink" data-reveal style={delay(4)}>
+                {WHO_WE_ARE[WHO_WE_ARE.length - 1]}
+              </p>
             </div>
             <div className="mt-9 flex flex-wrap gap-3" data-reveal style={delay(4)}>
               <SiteLink
@@ -161,12 +176,7 @@ export default async function AboutPage() {
                       delay={i}
                     />
                     <span className="about-tile-name mt-3.5 flex items-center justify-between gap-2 px-1" data-reveal style={delay(i + 1)}>
-                      <span>
-                        <span className="block text-[1.02rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta">{c.name}</span>
-                        {c.subcategories.length > 0 && (
-                          <span className="mt-0.5 block text-[0.8rem] text-muted">{c.subcategories.map((s) => s.name).join(", ")}</span>
-                        )}
-                      </span>
+                      <span className="block text-[1.02rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta">{c.name}</span>
                       <ArrowRightIcon className="about-tile-arrow h-4 w-4 shrink-0 text-terracotta" />
                     </span>
                   </a>

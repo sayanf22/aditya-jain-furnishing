@@ -130,8 +130,8 @@ export default async function ContactPage() {
       {/* 3 · The enquiry form, in its own sand panel. */}
       <section id="enquire" className="scroll-mt-24 px-3 pb-12 sm:px-5 sm:pb-16 lg:px-6 lg:pb-20" aria-labelledby="enquiry-form-title">
         <div className="mx-auto max-w-[108rem] rounded-[2rem] bg-sand lg:rounded-[2.5rem]">
-          {/* The shell's widths from 640px; 1rem a side on phones so the form has room. */}
-          <div className="mx-auto w-full max-w-[104rem] px-4 py-10 sm:px-8 sm:py-16 lg:px-10 lg:py-20 xl:px-12 2xl:px-16" data-reveal>
+          {/* One centred card; 0.75rem a side on phones so the form has room. */}
+          <div className="mx-auto w-full max-w-[52rem] p-3 sm:px-8 sm:py-16 lg:py-20" data-reveal>
             <EnquiryForm source="contact" whatsappHref={whatsapp} />
           </div>
         </div>
