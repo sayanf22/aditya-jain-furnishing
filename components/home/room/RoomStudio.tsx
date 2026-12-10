@@ -365,11 +365,14 @@ export function RoomStudio({ room, whatsappBase }: Props) {
           </div>
 
           <div className="mt-10 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
-            {/* The room */}
-            <div data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
+            {/* The room. Phones: it uses the full width of the beige box (a 16:9 room is short there).
+                Desktop: it stays in view beside the list, which is taller than the 16:9 room. */}
+            <div className="-mx-3 sm:mx-0 lg:sticky lg:top-28 lg:self-start" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
               <div
                 ref={frame}
-                className={`room-frame relative aspect-[4/5] scroll-mt-24 overflow-hidden rounded-[1.75rem] bg-stone select-none sm:aspect-[4/3] lg:aspect-[16/10] ${seen ? "room-in" : ""}`}
+                // 16:9 on every screen (client's choice, 8 Dec 2026): the whole room is always in view, so
+                // nothing pans on a phone. The 16:10 drawing is cropped top and bottom (.room-stage).
+                className={`room-frame relative aspect-[16/9] scroll-mt-24 overflow-hidden rounded-[1.25rem] bg-stone select-none sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={endDrag}
@@ -415,14 +418,16 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                         className="room-spot flex h-11 w-11 items-center justify-center"
                         style={{ left: pct(x, W), top: pct(y, H), ["--i" as string]: i } as CSSProperties}
                       >
-                        {!on && <span aria-hidden="true" className="spot-ring absolute h-6 w-6 rounded-full bg-white/70" style={{ animationDelay: `${i * 340}ms` }} />}
+                        {/* The tap area stays 44 px everywhere; the dot is a little smaller on a phone,
+                            where the 16:9 room is only about 200 px tall. */}
+                        {!on && <span aria-hidden="true" className="spot-ring absolute h-5 w-5 rounded-full bg-white/70 sm:h-6 sm:w-6" style={{ animationDelay: `${i * 340}ms` }} />}
                         <span
                           aria-hidden="true"
-                          className={`relative flex h-6 w-6 items-center justify-center rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.35)] transition-[transform,background-color] duration-300 ${
+                          className={`relative flex h-5 w-5 items-center justify-center rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.35)] transition-[transform,background-color] duration-300 sm:h-6 sm:w-6 ${
                             on ? "scale-125 bg-terracotta" : "bg-white hover:scale-110"
                           }`}
                         >
-                          <span className={`block h-2 w-2 rounded-full transition-colors duration-300 ${on ? "bg-white" : "bg-terracotta"}`} />
+                          <span className={`block h-1.5 w-1.5 rounded-full transition-colors duration-300 sm:h-2 sm:w-2 ${on ? "bg-white" : "bg-terracotta"}`} />
                         </span>
                       </button>
                     );

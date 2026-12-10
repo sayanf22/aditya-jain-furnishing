@@ -572,12 +572,16 @@ address {
   background-size: 100% 1px;
 }
 
-/* Interactive room (components/home/room/). The frame crops a 16:10 stage
-   like object-fit: cover, using container units; on narrow screens the
-   stage pans sideways (--pan, set from JS) to the element picked, or with a
-   sideways swipe. The floor and the rug are CSS 3D planes, so the rug's
-   texture is seen in real perspective. Changing a fabric fades (and for
-   curtains, blind and wallpaper, wipes) the new texture in over the old. */
+/* Interactive room (components/home/room/). The frame is 16:9 on every
+   screen; the room is drawn on a 16:10 stage (1600 x 1000 units) that fills
+   the frame's width. The frame shows y 70 to 970: the 70 units cut at the
+   top are plain wallpaper above the curtain pole (top at y 82), the 30 at
+   the bottom plain floor below the rug (front edge at y 960). The pan code
+   (--pan, set from JS) is kept for a frame narrower than the stage; with a
+   16:9 frame the stage always fits, so it stays at 0. The floor and the rug
+   are CSS 3D planes, so the rug's texture is seen in real perspective.
+   Changing a fabric fades (and for curtains, blind and wallpaper, wipes)
+   the new texture in over the old. */
 .room-frame {
   container-type: size;
   touch-action: pan-y;
@@ -585,11 +589,12 @@ address {
 .room-stage {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 0;
   width: max(100cqw, 160cqh);
   height: max(100cqh, 62.5cqw);
   container-type: size;
-  transform: translate3d(calc(-50% + var(--pan, 0px)), -50%, 0);
+  /* -7% of the stage height = 70 of its 1000 units cut at the top. */
+  transform: translate3d(calc(-50% + var(--pan, 0px)), -7%, 0);
   transition: transform 0.85s var(--ease-out-soft);
 }
 .room-stage[data-dragging] {
@@ -764,6 +769,15 @@ address {
 .room-hint[data-gone] {
   opacity: 0;
   transform: translate3d(0, -8px, 0);
+}
+/* In a 16:9 room narrower than 680 px (phones, tablets, small laptops) the
+   hint would cover the blind's tap point; the same words sit right above the
+   room there ("Tap the curtains, the sofa or anything else..."), so the hint
+   is left out. */
+@container (max-width: 680px) {
+  .room-hint {
+    display: none;
+  }
 }
 
 /* Page header with a photo (components/PageHero.tsx). On load the photo

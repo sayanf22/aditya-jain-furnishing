@@ -111,7 +111,8 @@ export const SPOTS: Record<RoomSlug, [number, number]> = {
   sofa: [1372, 760],
   cushions: [1100, 668],
   armchair: [200, 666],
-  rug: [760, 905],
+  // Kept clear of the frame's bottom edge: the 16:9 frame shows y 70 to 970 (.room-stage in globals.css).
+  rug: [760, 885],
 };
 
 /** Where to centre the room on a narrow screen when an element is picked. */

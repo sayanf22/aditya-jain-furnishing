@@ -8,7 +8,7 @@
 //   - footer spans the full width
 //   - interactive room: tap points and shapes pick an element, its
 //     description shows, every element changes fabric (wipe or fade),
-//     smoothly; on a phone it pans to the element and can be swiped
+//     smoothly; 16:9 on every screen, so on a phone the whole room is in view (no panning)
 //   - no <video> anywhere
 //   - enquiry form errors, B2B firm field and submit
 //   - phone menu opens and closes
@@ -269,8 +269,9 @@ async function devtools(page) {
   const ALL = ["curtains", "blind", "sofa", "armchair", "cushions", "rug", "wall"];
   ok("room has a tap point on every element", ALL.every((s) => spots.includes(s)), spots.join(", "));
   const frameBox = await room.locator(".room-frame").boundingBox();
-  // On a desktop the stage fills the frame, so canvas units map straight on.
-  const at = (x, y) => [frameBox.x + (x / 1600) * frameBox.width, frameBox.y + (y / 1000) * frameBox.height];
+  // The 16:9 frame shows the full width of the 1600 x 1000 drawing and its y 70 to 970 (.room-stage).
+  ok("room frame is 16:9", Math.abs(frameBox.width / frameBox.height - 16 / 9) < 0.01, (frameBox.width / frameBox.height).toFixed(3));
+  const at = (x, y) => [frameBox.x + (x / 1600) * frameBox.width, frameBox.y + ((y - 70) / 900) * frameBox.height];
   const heading = () => room.locator("h3").innerText().catch(() => "");
   const layerIds = (slug) =>
     room
@@ -462,22 +463,24 @@ async function devtools(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("no sideways page scroll on phone", overflow <= 0, `${overflow}px extra`);
 
-  // Phone: the room pans to what is picked, and can be swiped sideways.
+  // Phone: the room is 16:9 like on a desktop, so the whole room is in view: no panning, every tap
+  // point (dot) inside the frame, and a sideways swipe does not move it.
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1200);
   const stageX = () => room.locator(".room-stage").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41);
+  const fb = await room.locator(".room-frame").boundingBox();
+  ok("phone: room frame is 16:9", Math.abs(fb.width / fb.height - 16 / 9) < 0.01, `${fb.width.toFixed(0)} x ${fb.height.toFixed(0)}`);
+  const dots = await room.locator("[data-spot] > span.relative").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+  ok("phone: every tap point is fully inside the room", dots.length === 7 && dots.every((d) => d.l >= fb.x && d.r <= fb.x + fb.width && d.t >= fb.y && d.b <= fb.y + fb.height), `${dots.length} dots`);
   const x0 = await stageX();
   await room.locator('[data-room-item="armchair"]').click();
   await page.waitForTimeout(1300);
   const x1 = await stageX();
-  const fb = await room.locator(".room-frame").boundingBox();
-  const sb = await room.locator('[data-spot="armchair"]').boundingBox();
-  ok("phone: picking the armchair pans the room to it", x1 > x0 + 20 && sb.x >= fb.x && sb.x + sb.width <= fb.x + fb.width, `stage moved ${(x1 - x0).toFixed(0)} px`);
+  ok("phone: picking an element does not pan the room (it is all in view)", Math.abs(x1 - x0) < 1, `stage moved ${(x1 - x0).toFixed(0)} px`);
   // A finger swipe to the left (real touch events).
-  const fb2 = await room.locator(".room-frame").boundingBox();
-  const ty = fb2.y + fb2.height * 0.3;
-  let tx = fb2.x + fb2.width * 0.75;
+  const ty = fb.y + fb.height * 0.3;
+  let tx = fb.x + fb.width * 0.75;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: tx, y: ty }] });
   for (let i = 1; i <= 10; i++) {
     tx -= 20;
@@ -487,7 +490,7 @@ async function devtools(page) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(300);
   const x2 = await stageX();
-  ok("phone: the room can be swiped sideways", x2 < x1 - 60, `swiped ${(x2 - x1).toFixed(0)} px`);
+  ok("phone: a sideways swipe does not move the room", Math.abs(x2 - x1) < 1, `moved ${(x2 - x1).toFixed(0)} px`);
   const roomOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("phone: room causes no sideways page scroll", roomOverflow <= 0, `${roomOverflow}px extra`);
 
