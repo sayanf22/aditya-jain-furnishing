@@ -116,7 +116,7 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
           {/* Fixed width on desktop: the name wraps the same way whether the
               card is narrow or open, so it never jumps mid-animation. */}
           <h3 className="text-[1.25rem] leading-tight font-medium lg:max-w-[6.75rem] lg:text-[1.125rem] xl:max-w-[7.75rem] xl:text-[1.25rem]">
-            <a href={href} className="after:absolute after:inset-0 after:content-['']">
+            <a href={href} draggable={false} className="after:absolute after:inset-0 after:content-['']">
               {category.name}
             </a>
           </h3>
@@ -127,6 +127,7 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
                   <li key={s.id} className="cat-chip" style={{ "--i": i } as CSSProperties}>
                     <a
                       href={s.href}
+                      draggable={false}
                       className="block rounded-full border border-white/45 bg-black/20 px-3 py-1 text-[0.76rem] whitespace-nowrap transition-colors duration-300 hover:border-white hover:bg-white hover:text-ink"
                     >
                       {s.name}

@@ -289,12 +289,25 @@ address {
 }
 .cat-subs > ul {
   min-height: 0;
-  overflow: hidden;
+  /* clip, not hidden: "hidden" makes the list a scroll box of its own, and on
+     Android a swipe that starts on the name, chips or Explore was caught by it
+     instead of moving the row. */
+  overflow: clip;
 }
 /* Phones and tablets: inside the sideways row the cards come in from the
    right (the swipe direction) instead of rising from below, so nothing
    moves vertically inside the row. */
 @media (max-width: 1023.98px) {
+  /* A swipe on the card's text or links always moves the row: no text
+     selection, no link dragging, sideways and up/down panning allowed. */
+  .cat-card,
+  .cat-card * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-x pan-y;
+  }
   .js .cat-card[data-reveal] {
     transform: translate3d(32px, 0, 0);
   }
