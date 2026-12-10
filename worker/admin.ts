@@ -86,6 +86,7 @@ const ROUTES: Route[] = [
   route("POST", "/media", media.uploadMedia),
   route("POST", "/media/sweep", media.sweepMedia),
   route("PATCH", "/media/:id", media.updateMedia),
+  route("POST", "/media/:id/replace", media.replaceMedia),
   route("DELETE", "/media/:id", media.deleteMedia),
 
   route("GET", "/site/images", site.listSiteImages),

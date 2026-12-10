@@ -7,7 +7,7 @@ import { audit } from "./audit";
 import type { Ctx } from "./context";
 import type { AdminEnv } from "./env";
 import { hex } from "./crypto";
-import { decodeCursor, encodeCursor, fail, idParam, int, iso, nullable, optText, pageLimit, parse, readBytes, readJson } from "./http";
+import { decodeCursor, encodeCursor, fail, idField, idParam, int, iso, nullable, optText, pageLimit, parse, readBytes, readJson } from "./http";
 import { MEDIA_KEY, likeTerm } from "./shared";
 
 const MAX_FILE = 1_500_000;
@@ -255,6 +255,49 @@ export async function deleteMedia(c: Ctx): Promise<Ok> {
   await deleteFiles(c.env, row.key, row.widths, c.url.origin);
   audit(c, "media.delete", "media", id, { key: row.key });
   return { ok: true };
+}
+
+/**
+ * POST /media/:id/replace { with: id }: every place that shows photo :id shows photo `with` instead,
+ * all in one D1 batch (so no page is ever built half old, half new). Used by scripts/reencode-media.mjs
+ * to swap a library photo for a smaller copy of itself. The new photo must have the same shape, so no
+ * place crops differently. It never deletes: the old photo is removed afterwards with DELETE /media/:id,
+ * which still refuses while anything uses it.
+ */
+export async function replaceMedia(c: Ctx): Promise<{ ok: true; updated: number }> {
+  const id = idParam(c.params[0]);
+  const body = parse(await readJson(c.request), { with: idField }, ["with"]);
+  const withId = body.with!;
+  if (withId === id) throw fail(400, "INVALID", "A photo cannot replace itself.", "with");
+  const [oldRows, newRows] = await c.env.DB.batch([
+    c.env.DB.prepare(`SELECT ${COLS} FROM media WHERE id = ?1`).bind(id),
+    c.env.DB.prepare(`SELECT ${COLS} FROM media WHERE id = ?1`).bind(withId),
+  ]);
+  const from = oldRows.results[0] as MediaRow | undefined;
+  const to = newRows.results[0] as MediaRow | undefined;
+  if (!from || !to) throw fail(404, "NOT_FOUND", "That photo was not found.");
+  // Default photos are static files in public/demo/: they are never swapped through the library.
+  for (const row of [from, to]) {
+    if (isProtectedDefault(row.key) || !MEDIA_KEY.test(row.key)) throw fail(403, "PROTECTED_DEFAULT", "A default photo cannot be replaced.");
+  }
+  const oldRatio = from.width / from.height;
+  if (Math.abs(to.width / to.height - oldRatio) / oldRatio > 0.02) throw fail(400, "BAD_SIZE", "The new photo is not the same shape.", "with");
+
+  const db = c.env.DB;
+  const results = await db.batch([
+    db.prepare("UPDATE product_images SET image_key = ?2, width = ?3, height = ?4 WHERE image_key = ?1").bind(from.key, to.key, to.width, to.height),
+    db.prepare("UPDATE categories SET image_key = ?2 WHERE image_key = ?1").bind(from.key, to.key),
+    db.prepare("UPDATE categories SET hero_image_key = ?2 WHERE hero_image_key = ?1").bind(from.key, to.key),
+    db.prepare("UPDATE subcategories SET image_key = ?2 WHERE image_key = ?1").bind(from.key, to.key),
+    db.prepare("UPDATE site_images SET media_key = ?2 WHERE media_key = ?1").bind(from.key, to.key),
+    db.prepare("UPDATE room_options SET texture_key = ?2 WHERE texture_key = ?1").bind(from.key, to.key),
+    // The new copy keeps the old one's label and description unless it has its own.
+    db.prepare("UPDATE media SET label = COALESCE(label, ?2), alt = COALESCE(alt, ?3) WHERE id = ?1").bind(to.id, from.label, from.alt),
+    db.prepare("UPDATE content_state SET version = version + 1, updated_at = datetime('now') WHERE id = 1"),
+  ]);
+  const updated = results.slice(0, 6).reduce((sum, r) => sum + (r.meta.changes ?? 0), 0);
+  audit(c, "media.replace", "media", id, { from: from.key, to: to.key, updated });
+  return { ok: true, updated };
 }
 
 // --------------------------------------------------- lifecycle and sweeping

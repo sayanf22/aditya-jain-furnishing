@@ -32,6 +32,8 @@
 //               longer be changed (400 NOT_REPLACEABLE); AuthStatus.emailCodes;
 //               POST /auth/code/request, /auth/code/verify, /auth/password/reset;
 //               MeResponse.mustSetPassword.
+//   2026-12-11  photo pipeline (additive): POST /media/:id/replace; ordinary photos and
+//               about.story also get a 640 px size.
 
 // ---------------------------------------------------------------- shared
 
@@ -163,9 +165,10 @@ export type ProductPatch = Partial<{ name: string; description: string | null; v
 //   GET    /api/admin/media?q=&limit=&cursor=           -> Page<MediaAsset>
 //   POST   /api/admin/media                             multipart/form-data -> MediaAsset
 //            fields: meta (JSON {label?: string; alt?: string; width: number; height: number}),
-//                    w<width> for each width in MEDIA_WIDTHS that applies (w480, w800, w1200,
+//                    w<width> for each width in MEDIA_WIDTHS that applies (w480, w640, w800, w1200,
 //                    and for wide places w1600, w2048) = image/webp files; at least two, unique
 //   PATCH  /api/admin/media/:id                         { label?: string; alt?: string | null } -> MediaAsset
+//   POST   /api/admin/media/:id/replace                 { with: number } -> { ok: true; updated: number }  (every place that uses :id uses `with` instead, in one batch; same shape within 2% or 400 BAD_SIZE; 403 PROTECTED_DEFAULT for defaults; 404 if either is missing; never deletes)
 //   DELETE /api/admin/media/:id                         -> Ok  (409 MEDIA_IN_USE with usedBy list while any design, collection or site place uses it; removes the D1 row and every R2 size file)
 //   POST   /api/admin/media/sweep?minutes=60           -> SweepResult  (deletes photos nothing uses and stray R2 files, both older than `minutes`, default 60)
 // Public URL of one size: /m/<hash>-<width>.webp where key = "m/<hash>".
@@ -214,7 +217,7 @@ export type SiteImageSlot = {
  * (static file in public/demo/, protected) that returns when the upload is removed.
  */
 export const SITE_IMAGE_SLOTS: SiteImageSlot[] = [
-  { slot: "about.story", group: "About", label: "About: who we are", shape: "tall", widths: [480, 800, 1200], hint: "Upright photo", defaultKey: "demo/about-story" },
+  { slot: "about.story", group: "About", label: "About: who we are", shape: "tall", widths: [480, 640, 800, 1200], hint: "Upright photo", defaultKey: "demo/about-story" },
   { slot: "about.showroom", group: "About", label: "About: visit us", shape: "wide", widths: [640, 1080, 1600], hint: "Showroom photo", defaultKey: "demo/about-showroom" },
   { slot: "about.band", group: "About", label: "About: closing band", shape: "wide", widths: [800, 1200, 1600, 2048], hint: "Wide photo", defaultKey: "demo/about-band" },
   { slot: "contact.showroom", group: "Contact", label: "Contact: showroom card", shape: "wide", widths: [640, 1080, 1600], hint: "Showroom photo", defaultKey: "demo/about-showroom" },

@@ -572,6 +572,54 @@ r = await owner.api("GET", "/media?q=Default%20test");
 const demoRow = r.data.items.find((m) => m.key === "demo/about-band");
 r = demoRow ? await owner.api("DELETE", `/media/${demoRow.id}`) : { status: 0 };
 ok("a default photo can never be deleted", r.status === 403 && r.data.error.code === "PROTECTED_DEFAULT", r.text);
+
+// ---- swap a photo everywhere (POST /media/:id/replace, used by scripts/reencode-media.mjs)
+{
+  const repCat = (await owner.api("POST", "/categories", { name: "Replace Test" })).data;
+  const repDesign = (await owner.api("POST", "/products", { categoryId: repCat.id, name: "Replace Design" })).data;
+  const R1 = await upload("Life R1", 1200, 750);
+  await owner.api("PUT", `/products/${repDesign.id}/images`, { images: [{ mediaKey: R1.key }] });
+  await owner.api("PUT", "/site/images/about.story", { mediaKey: R1.key });
+  r = await owner.api("DELETE", `/media/${R1.id}`);
+  ok("replace: before it, the photo in use cannot be deleted (409)", r.status === 409 && r.data.error.code === "MEDIA_IN_USE", r.text);
+  // Same shape within 2% (1200x740 vs 1200x750), no label of its own.
+  r = await owner.api("POST", "/media", uploadForm([[800, fakeWebp(800, 493)], [1200, fakeWebp(1200, 740)]], { width: 1200, height: 740 }));
+  const R2 = r.data;
+  const before = (await owner.api("GET", "/publish")).data.version;
+  r = await owner.api("POST", `/media/${R1.id}/replace`, { with: R2.id }, { noCsrf: true });
+  ok("replace: without the CSRF token it is refused", r.status === 403 && r.data.error.code === "CSRF", r.text);
+  r = await owner.api("POST", `/media/${R1.id}/replace`, { with: R2.id });
+  ok("replace: answers how many places changed", r.status === 200 && r.data.ok === true && r.data.updated === 2, r.text);
+  const img = (await owner.api("GET", `/products/${repDesign.id}`)).data.images?.[0];
+  ok("replace: the design shows the new photo with its own width and height", img?.mediaKey === R2.key && img.width === 1200 && img.height === 740, JSON.stringify(img));
+  const story = (await owner.api("GET", "/site/images")).data.slots.find((s) => s.slot === "about.story");
+  ok("replace: the site place shows the new photo", story?.mediaKey === R2.key, JSON.stringify(story).slice(0, 200));
+  ok("replace: the content version goes up", (await owner.api("GET", "/publish")).data.version > before);
+  r = await owner.api("GET", "/media?q=Life%20R1");
+  ok("replace: the new photo takes the old label when it has none", r.data.items.some((m) => m.id === R2.id && m.label === "Life R1"), r.text.slice(0, 300));
+  r = await owner.api("DELETE", `/media/${R1.id}`);
+  ok("replace: afterwards the old photo can be deleted", r.status === 200 && (await fetch(`${BASE}/m/${R1.key.slice(2)}-800.webp`)).status === 404, r.text);
+  const wide = await upload("Life R3", 1200, 600);
+  r = await owner.api("POST", `/media/${R2.id}/replace`, { with: wide.id });
+  ok("replace: a photo of another shape is refused (400 BAD_SIZE)", r.status === 400 && r.data.error.code === "BAD_SIZE", r.text);
+  r = await owner.api("POST", `/media/${R2.id}/replace`, { with: 999999999 });
+  ok("replace: a missing new photo is 404", r.status === 404 && r.data.error.code === "NOT_FOUND", r.text);
+  r = await owner.api("POST", "/media/999999999/replace", { with: R2.id });
+  ok("replace: a missing old photo is 404", r.status === 404, r.text);
+  r = await owner.api("POST", `/media/${R2.id}/replace`, { with: R2.id });
+  ok("replace: a photo cannot replace itself (400)", r.status === 400, r.text);
+  r = demoRow ? await owner.api("POST", `/media/${demoRow.id}/replace`, { with: R2.id }) : { status: 0 };
+  ok("replace: a default photo is refused (403)", r.status === 403 && r.data.error.code === "PROTECTED_DEFAULT", r.text);
+  r = await owner.api("POST", `/media/${R2.id}/replace`, { with: R2.id, extra: 1 });
+  ok("replace: unknown fields are refused", r.status === 400, r.text);
+  await new Promise((res) => setTimeout(res, 300));
+  const log = await owner.api("GET", "/audit?limit=50");
+  ok("replace: it is in the audit log", (log.data?.items ?? []).some((x) => x.action === "media.replace"), log.text.slice(0, 200));
+  await owner.api("PUT", "/site/images/about.story", { mediaKey: null });
+  await owner.api("DELETE", `/categories/${repCat.id}?confirm=${encodeURIComponent("Replace Test")}`);
+  await owner.api("DELETE", `/media/${wide.id}`);
+  ok("replace: test photos are gone again", (await gone(R2)) && (await gone(wide)));
+}
 d1("DB", "DELETE FROM media WHERE key = 'demo/about-band';");
 r = await fetch(`${BASE}/m/demo/about-band-800.webp`);
 ok("defaults are never served from R2", r.status === 404);

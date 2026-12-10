@@ -6,12 +6,19 @@ import { MEDIA_WIDTHS, type MediaAsset } from "@/lib/admin-api";
 import { ApiFailure, failureFrom, getCsrf } from "./api";
 
 /** Sizes for an ordinary photo (a design, a collection card). */
-export const ORDINARY_WIDTHS: readonly number[] = [480, 800, 1200];
+// 640 is for phones: a card or design tile 250-330 px wide at 2-3x pixel density would otherwise get
+// the 800 file, which is about 65% more bytes (photo-quality samples at 0.9: 640 = 691 KB, 800 = 1137 KB).
+export const ORDINARY_WIDTHS: readonly number[] = [480, 640, 800, 1200];
 
 const MAX_FILE_BYTES = 1_400_000; // the server refuses over 1.5 MB
 const MAX_FILES = 4; // the server allows 6; places never need more than 4
 const MAX_SIDE = 4096;
 // Start near-lossless (WebP 90) and only step down if a size is still over the upload limit.
+// Kept at 0.9 after measuring (scripts/photo-quality.mjs --mode upload, 10 samples x 4 widths, SSIMULACRA 2
+// against the same resize saved losslessly): 0.9 already scores only 78-80 on fine pile and patterned
+// fabric, and 0.85 (26% fewer bytes) drops those to 70-72, which an average viewer can notice side by
+// side (https://github.com/cloudinary/ssimulacra2: 80 = not noticeable at 1:1). Fabric detail is what the
+// site sells, so photos stay at 0.9; the bytes are saved by sizes that match the page instead (640 above).
 const START_QUALITY = 0.9;
 const LOWEST_QUALITY = 0.6;
 
