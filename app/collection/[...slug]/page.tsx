@@ -17,7 +17,7 @@
 // any other path is a 404 (dynamicParams = false).
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Breadcrumbs, CollectionMenu, CollectionSidebar, designs, toBrowser, TypeCards, types } from "@/components/collection/CollectionParts";
+import { Breadcrumbs, CollectionMenu, CollectionSidebar, Counts, toBrowser, TypeCards } from "@/components/collection/CollectionParts";
 import { ProductBrowser } from "@/components/collection/ProductBrowser";
 import { WhatsAppIcon } from "@/components/icons";
 import { allPaths, findNode, getCatalogue, productsIn } from "@/lib/catalogue";
@@ -96,7 +96,7 @@ export default async function CollectionNodePage({ params }: Props) {
               {node.title}
             </h1>
             {node.description && <p className="mt-4 max-w-2xl text-[1rem] leading-relaxed text-ink-soft sm:text-[1.08rem]">{node.description}</p>}
-            <p className="mt-4 text-[0.85rem] text-muted">{hasTypes ? `${types(node.children.length)} · ${designs(node.productCount)}` : designs(node.productCount)}</p>
+            <Counts types={hasTypes ? node.children.length : 0} designs={node.productCount} className="mt-5" />
           </header>
 
           {hasTypes ? (

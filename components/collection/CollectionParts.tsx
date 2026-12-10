@@ -11,8 +11,24 @@ import { SiteLink } from "../SiteLink";
 import { CollectionMenu as Menu, CollectionTree, type TreeNode } from "./CollectionTree";
 import type { BrowserProduct } from "./ProductBrowser";
 
-export const designs = (n: number) => (n === 1 ? "1 design" : `${n} designs`);
-export const types = (n: number) => (n === 1 ? "1 type" : `${n} types`);
+/** What a collection holds, as small chips: "4 Types" "69 Designs" (types only when it has any). */
+export function Counts({ types: t, designs: d, className = "" }: { types: number; designs: number; className?: string }) {
+  const chip = "count-chip inline-flex h-7 items-center gap-1.5 rounded-full border border-ink/10 bg-white/80 px-3 text-[0.68rem] font-semibold tracking-[0.12em] text-muted uppercase";
+  return (
+    <span className={`flex flex-wrap items-center gap-2 ${className}`}>
+      {t > 0 && (
+        <span className={chip}>
+          <span className="text-[0.82rem] tracking-normal text-terracotta">{t}</span>
+          {t === 1 ? "Type" : "Types"}
+        </span>
+      )}
+      <span className={chip}>
+        <span className="text-[0.82rem] tracking-normal text-terracotta">{d}</span>
+        {d === 1 ? "Design" : "Designs"}
+      </span>
+    </span>
+  );
+}
 
 export function Breadcrumbs({ trail }: { trail: { name: string; href: string }[] }) {
   const items = [{ name: "Collection", href: "/collection" }, ...trail];
@@ -100,9 +116,7 @@ export function TypeCards({ nodes, headingId }: { nodes: CatalogueNode[]; headin
               <span className="min-w-0">
                 <span className="block text-[1.1rem] leading-snug font-medium transition-colors duration-300 group-hover:text-terracotta sm:text-[1.2rem]">{n.title}</span>
                 {n.description && <span className="mt-1 block text-[0.86rem] leading-snug text-ink-soft sm:mt-1.5 sm:text-[0.9rem] sm:leading-relaxed">{n.description}</span>}
-                <span className="mt-2 block text-[0.8rem] text-muted">
-                  {n.children.length > 0 ? `${types(n.children.length)} · ${designs(n.productCount)}` : designs(n.productCount)}
-                </span>
+                <Counts types={n.children.length} designs={n.productCount} className="mt-3" />
               </span>
               <span className="type-card-arrow mt-0.5 hidden h-9 w-9 shrink-0 sm:flex items-center justify-center rounded-full border border-ink/12 text-ink">
                 <ArrowRightIcon className="h-4 w-4" />

@@ -37,6 +37,13 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
   useEffect(() => {
     shownAt.current = Date.now();
   }, []);
+  // Turnstile reads data-size when its script renders the widget, which happens after this runs
+  // (the script loads lazily). Flexible needs 300px; narrower forms get the 150px compact widget.
+  const turnstileBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = turnstileBox.current;
+    if (box) box.dataset.size = box.clientWidth >= 300 ? "flexible" : "compact";
+  }, []);
   // The extra optional field under "Type of Enquiry": the firm's name, or (for Other) about their business.
   const asks = enquiryTypeOf(enquiryType)?.asks ?? null;
   // Keeps the last label while the field closes, so the text does not change mid-animation.
@@ -117,18 +124,25 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
     <form
       noValidate
       onSubmit={onSubmit}
-      className="rounded-[1.75rem] bg-white p-6 shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)] sm:p-8"
+      // Phones: straight on the sand panel (white fields), so the fields and the 300px security
+      // check get the full width. From 640px: a white card.
+      className="min-w-0 sm:rounded-[1.75rem] sm:bg-white sm:p-8 sm:shadow-[0_24px_60px_-40px_rgba(20,20,20,0.45)] lg:grid lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-14 lg:p-12 xl:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] xl:gap-20"
       aria-labelledby="enquiry-form-title"
       aria-describedby={problem ? "enquiry-problem" : "enquiry-form-intro"}
     >
-      <h2 id="enquiry-form-title" className="text-[1.3rem] leading-snug font-medium sm:text-[1.4rem]">
-        Let’s Discuss Your Furnishing Requirements
-      </h2>
-      <p id="enquiry-form-intro" className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">
-        Whether you need upholstery fabrics, curtains, blinds or materials for a larger project, share your requirements with us.
-      </p>
+      {/* Heading: above the fields on phones and tablets, beside them on desktops. */}
+      <div className="lg:self-start">
+        <h2 id="enquiry-form-title" className="text-[1.4rem] leading-[1.2] font-medium tracking-[-0.01em] text-balance sm:text-[1.7rem] lg:text-[2rem]">
+          Let’s Discuss Your Furnishing Requirements
+        </h2>
+        {/* Phones keep just the heading: less to read before the fields. */}
+        <p id="enquiry-form-intro" className="mt-4 hidden max-w-xl text-[0.95rem] leading-relaxed text-ink-soft sm:block">
+          Whether you need upholstery fabrics, curtains, blinds or materials for a larger project, share your requirements with us.
+        </p>
+      </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-7 min-w-0 lg:mt-0">
+      <Group n={1} title="Your enquiry">
         <div className="sm:col-span-2">
           <Field label="Type of Enquiry" hint="Please select the option that best describes your enquiry." error={errors.enquiryType} htmlFor="eq-type">
             <select
@@ -181,24 +195,6 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
           </div>
         </div>
 
-        <Field label="Your name" error={errors.name} htmlFor="eq-name">
-          <input id="eq-name" name="name" className="field" autoComplete="name" maxLength={80} aria-invalid={Boolean(errors.name)} required />
-        </Field>
-        <Field label="Mobile number" error={errors.phone} htmlFor="eq-phone">
-          <input
-            id="eq-phone"
-            name="phone"
-            className="field"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="10-digit mobile"
-            maxLength={16}
-            aria-invalid={Boolean(errors.phone)}
-            required
-          />
-        </Field>
-
         <Field label="Interested In" hint="Select the furnishing categories you are interested in." error={errors.interest} htmlFor="eq-interest" wide>
           <select id="eq-interest" name="interest" defaultValue="" className={SELECT} aria-describedby="eq-interest-hint" aria-invalid={Boolean(errors.interest)}>
             <option value="">Choose one (optional)</option>
@@ -228,6 +224,26 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
             aria-invalid={Boolean(errors.message)}
           />
         </Field>
+      </Group>
+
+      <Group n={2} title="Your details">
+        <Field label="Your name" error={errors.name} htmlFor="eq-name">
+          <input id="eq-name" name="name" className="field" autoComplete="name" maxLength={80} aria-invalid={Boolean(errors.name)} required />
+        </Field>
+        <Field label="Mobile number" error={errors.phone} htmlFor="eq-phone">
+          <input
+            id="eq-phone"
+            name="phone"
+            className="field"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="10-digit mobile"
+            maxLength={16}
+            aria-invalid={Boolean(errors.phone)}
+            required
+          />
+        </Field>
 
         {/* Hidden from people; bots fill it in and are ignored. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -236,12 +252,14 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
             <input name="website" tabIndex={-1} autoComplete="off" />
           </label>
         </div>
-      </div>
+      </Group>
 
       {TURNSTILE_SITE_KEY && (
         <>
           <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="lazyOnload" />
-          <div className="cf-turnstile mt-4" data-sitekey={TURNSTILE_SITE_KEY} />
+          {/* "flexible" fills the form's width (at least 300px); where the form is narrower than
+              that (very small phones) the compact widget is used instead, so nothing sticks out. */}
+          <div ref={turnstileBox} className="cf-turnstile mt-6 max-w-full" data-sitekey={TURNSTILE_SITE_KEY} />
         </>
       )}
 
@@ -260,7 +278,23 @@ export function EnquiryForm({ source, whatsappHref }: Props) {
         <SendIcon className="h-4 w-4" />
         {state === "sending" ? "Sending…" : "Send Enquiry"}
       </button>
+      </div>
     </form>
+  );
+}
+
+/** One part of the form: a numbered heading, then its fields (two across from 640px). */
+function Group({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <fieldset className={`min-w-0 ${n > 1 ? "mt-8 border-t border-ink/10 pt-7" : ""}`}>
+      <legend className="float-left mb-5 flex w-full items-center gap-3 text-[0.72rem] font-semibold tracking-[0.18em] text-ink uppercase">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-terracotta text-[0.78rem] tracking-normal text-white" aria-hidden="true">
+          {n}
+        </span>
+        {title}
+      </legend>
+      <div className="clear-left grid gap-4 sm:grid-cols-2 sm:gap-5">{children}</div>
+    </fieldset>
   );
 }
 
@@ -270,13 +304,13 @@ function Field({ label, hint, error, htmlFor, wide, children }: { label: string;
       <label htmlFor={htmlFor} className="block text-[0.78rem] font-semibold tracking-[0.06em] text-ink-soft">
         {label}
       </label>
-      {hint ? (
-        <p id={`${htmlFor}-hint`} className="mt-1 mb-2 text-[0.8rem] leading-snug text-muted">
+      {/* Hints are left out on phones (less to read); the label says what is needed. */}
+      {hint && (
+        <p id={`${htmlFor}-hint`} className="mt-1 mb-2 hidden text-[0.8rem] leading-snug text-muted sm:block">
           {hint}
         </p>
-      ) : (
-        <span className="block h-1.5" aria-hidden="true" />
       )}
+      <span className={`block h-2 ${hint ? "sm:hidden" : ""}`} aria-hidden="true" />
       {children}
       {error && (
         <p className="mt-1.5 text-[0.8rem] text-[#b00000]" role="alert">
