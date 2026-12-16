@@ -15,7 +15,7 @@ import { RoomStudio } from "@/components/home/room/RoomStudio";
 import { Testimonials } from "@/components/home/Testimonials";
 import { whatsappLink } from "@/lib/contact";
 import type { Metadata } from "next";
-import { getHomeContent } from "@/lib/content";
+import { getHomeContent, getSitePhotos } from "@/lib/content";
 import { OG_IMAGE } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const home = await getHomeContent();
+  const [home, photos] = await Promise.all([getHomeContent(), getSitePhotos()]);
   const whatsappBase = whatsappLink(home.contact);
   const city = home.contact.addressLine2.split(" ").slice(0, -1).join(" ") || home.contact.addressLine2;
   // The first slide's photo as a resource hint in the page's route data. React adds one by itself for
@@ -65,7 +65,7 @@ export default async function Home() {
         <Testimonials items={home.testimonials} />
       </Suspense>
       <Suspense fallback={null}>
-        <QuickEnquiry contact={home.contact} />
+        <QuickEnquiry contact={home.contact} showroom={photos("contact.showroom")} />
       </Suspense>
     </main>
   );

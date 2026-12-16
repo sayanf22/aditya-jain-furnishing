@@ -1,18 +1,21 @@
 // Section 06 · Quick enquiry, in a rounded sand panel: a dark card with the ways
 // to reach the showroom (WhatsApp, call, Instagram once a handle is added, the
 // address) and the enquiry form card beside it, both the same height (stacked
-// on phones and tablets).
+// on phones and tablets). From 1024px the dark card is as tall as the form, so the
+// showroom photo (the Contact page's, changeable in the dashboard) fills its middle.
 import { enquiryMessage, instagramLink, mapsLink, phoneLink, whatsappLink, type ContactInfo } from "@/lib/contact";
 import { EnquiryForm } from "../EnquiryForm";
 import { ArrowUpRightIcon, InstagramIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "../icons";
+import type { SitePhoto } from "@/lib/content";
+import { RevealImage } from "../RevealImage";
 import { Words } from "../Words";
 
-type Props = { contact: ContactInfo };
+type Props = { contact: ContactInfo; showroom?: SitePhoto };
 
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });
 const OUTLINE = "btn flex h-14 items-center justify-center gap-2.5 rounded-full border border-ivory/25 px-6 text-[0.9rem] font-medium text-ivory hover:border-ivory hover:bg-ivory hover:text-ink";
 
-export function QuickEnquiry({ contact }: Props) {
+export function QuickEnquiry({ contact, showroom }: Props) {
   const whatsapp = whatsappLink(contact, enquiryMessage(contact));
   const tel = phoneLink(contact);
   const instagram = instagramLink(contact);
@@ -35,8 +38,22 @@ export function QuickEnquiry({ contact }: Props) {
               For your home or a client&apos;s project.
             </p>
 
-            {/* Desktop: the heading at the top, the buttons and the address together at the bottom. */}
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row lg:mt-auto lg:flex-col lg:pt-12" data-reveal style={delay(3)}>
+            {/* Desktop: the showroom photo takes the height left between the heading and the
+                buttons. Left out when the dashboard hides it; the buttons then sit at the bottom. */}
+            {showroom && (
+              <RevealImage
+                image={showroom.image}
+                place={showroom.place}
+                alt={showroom.alt ?? "Inside a furnished room"}
+                // The dark card from 1024px: 0.85 / 2 of the page width less the paddings, at most 36rem.
+                sizes="(min-width: 1728px) 36rem, (min-width: 1024px) calc(42.5vw - 8rem), 100vw"
+                className="live-hide-empty mt-8 hidden min-h-[12rem] flex-1 rounded-[1.25rem] lg:block"
+                cover="var(--color-night)"
+                delay={3}
+              />
+            )}
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row lg:mt-auto lg:flex-col lg:pt-8" data-reveal style={delay(3)}>
               {whatsapp && (
                 <a
                   href={whatsapp}
