@@ -261,79 +261,38 @@ async function devtools(page) {
   ok("no overlapping text in category cards", overlaps(rest) === 0 && overlaps(open) === 0, `rest ${overlaps(rest)}, open ${overlaps(open)}`);
   smooth("category hover smooth", catTiming.over50 <= 1, `p95 ${catTiming.p95.toFixed(1)} ms, max ${catTiming.max.toFixed(1)} ms, frames >50ms: ${catTiming.over50}`);
 
-  // Interactive room (Home 03): every element can be tapped and changed.
+  // Interactive room (Home 03): the client's room photo; the curtains change between three looks.
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1400);
-  const spots = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => e.dataset.spot));
-  const ALL = ["curtains", "blind", "sofa", "armchair", "cushions", "rug", "wall"];
-  ok("room has a tap point on every element", ALL.every((s) => spots.includes(s)), spots.join(", "));
   const frameBox = await room.locator(".room-frame").boundingBox();
-  // The 16:9 frame shows the full width of the 1600 x 1000 drawing and its y 70 to 970 (.room-stage).
   ok("room frame is 16:9", Math.abs(frameBox.width / frameBox.height - 16 / 9) < 0.01, (frameBox.width / frameBox.height).toFixed(3));
-  const at = (x, y) => [frameBox.x + (x / 1600) * frameBox.width, frameBox.y + ((y - 70) / 900) * frameBox.height];
-  const heading = () => room.locator("h3").innerText().catch(() => "");
-  const layerIds = (slug) =>
-    room
-      .locator(slug === "rug" ? ".room-rug-img[data-option]" : `[data-room="${slug}"] svg[data-option]`)
-      .evaluateAll((els) => els.map((e) => e.dataset.option));
-
-  // Tap the curtain fabric itself (the right-hand panel, away from its dot).
-  await page.mouse.click(...at(930, 300));
-  await page.waitForTimeout(900);
-  const roomText = await room.innerText();
-  ok("tapping the curtains shows them with a description", (await heading()) === "Curtains" && /Floor-length curtains/.test(roomText), await heading());
-  const hint = await room.locator(".room-hint").evaluate((e) => Number(getComputedStyle(e).opacity));
-  ok("room hint goes once something is tapped", hint < 0.1, `opacity ${hint}`);
-
-  // Pick a fabric: mid-way the new one is wiping down over the old one.
-  const radios = room.locator('[role="radio"]');
-  const before = await layerIds("curtains");
+  const svgs = await room.locator(".room-frame svg").count();
+  const photos = await room.locator("img.room-photo").evaluateAll((els) => els.map((e) => ({ look: e.dataset.look, ok: e.complete && e.naturalWidth > 0 })));
+  ok("room is the photo (no drawing), one photo per curtain look, all load", svgs === 0 && photos.length === 3 && photos.every((p) => p.ok), JSON.stringify(photos));
+  const topLook = () => room.locator("img.room-photo").evaluateAll((els) => els.find((e) => e.style.zIndex === "2")?.dataset.look);
+  // Tap the curtain fabric itself (the right-hand panel, away from its dot): the next look shows.
+  const at = (x, y) => [frameBox.x + (x / 1280) * frameBox.width, frameBox.y + (y / 720) * frameBox.height];
+  const first = await topLook();
   const changeTiming = frameTiming(page, 1500);
-  await radios.nth(2).click();
-  await page.waitForTimeout(380);
-  const midLayers = await layerIds("curtains");
-  const midClip = await room.locator('[data-room="curtains"] svg.room-tex-in').evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
+  await page.mouse.click(...at(790, 220));
+  await page.waitForTimeout(420);
+  const midClip = await room.locator("img.room-photo-in").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
   const ct = await changeTiming;
-  await page.waitForTimeout(800);
-  const after = await layerIds("curtains");
+  await page.waitForTimeout(1200);
+  const second = await topLook();
+  ok("tapping the curtains shows the next look", first === "peach" && second === "sage", `${first} -> ${second}`);
+  ok("the new curtains wipe down over the old ones", /inset\(0px 0px [1-9]/.test(midClip), midClip);
+  smooth("curtain change smooth", ct.over50 <= 1, `p95 ${ct.p95.toFixed(1)} ms, max ${ct.max.toFixed(1)} ms, frames >50ms: ${ct.over50}`);
+  const hint = await room.locator(".room-hint").evaluate((e) => Number(getComputedStyle(e).opacity));
+  ok("room hint goes once the curtains are tapped", hint < 0.1, `opacity ${hint}`);
+  // Pick a fabric from the panel.
+  await room.locator('[role="radio"][data-look="charcoal"]').click();
+  await page.waitForTimeout(1500);
   const checkedName = await room.locator('[role="radio"][aria-checked="true"]').innerText();
-  ok("picking a fabric changes the curtains", after.length === 1 && after[0] !== before[0], `${before.join(",")} -> ${after.join(",")} (${checkedName})`);
-  ok("curtain fabric wipes down over the old one", midLayers.length === 2 && /inset\(0px 0px [1-9]/.test(midClip), `mid-way: ${midLayers.length} layers, ${midClip}`);
-  smooth("fabric change smooth", ct.over50 <= 1, `p95 ${ct.p95.toFixed(1)} ms, max ${ct.max.toFixed(1)} ms, frames >50ms: ${ct.over50}`);
-  const panelText = await room.innerText();
+  ok("picking a fabric changes the curtains", (await topLook()) === "charcoal" && checkedName === "Charcoal linen", `${await topLook()} (${checkedName})`);
   const enquireHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
-  ok("the chosen fabric's name and description show", panelText.includes(checkedName) && /smooth velvet pile/.test(panelText), checkedName);
-  ok("Enquire names the chosen fabric", enquireHref.includes(`"${checkedName}"`) && enquireHref.includes("curtains"), enquireHref.split("text=")[1] ?? "");
-
-  // Tap the sofa fabric and the rug (a 3D plane) directly.
-  await page.mouse.click(...at(1150, 770));
-  await page.waitForTimeout(700);
-  const sofaHead = await heading();
-  await page.mouse.click(...at(700, 930));
-  await page.waitForTimeout(700);
-  const rugHead = await heading();
-  ok("tapping the sofa and the rug picks them", sofaHead === "Sofa" && rugHead === "Rug", `${sofaHead}, ${rugHead}`);
-
-  // Every element changes when a fabric is picked from the list.
-  const changed = [];
-  for (const slug of ALL) {
-    await room.getByRole("button", { name: "Back to the whole room" }).click();
-    await page.waitForTimeout(250);
-    await room.locator(`[data-room-item="${slug}"]`).click();
-    await page.waitForTimeout(450);
-    const was = await layerIds(slug);
-    const target = room.locator('[role="radio"][aria-checked="false"]').first();
-    await target.click();
-    await page.waitForTimeout(1400);
-    const now = await layerIds(slug);
-    if (now.length === 1 && now[0] !== was[was.length - 1]) changed.push(slug);
-  }
-  ok("every element in the room can be changed", changed.length === ALL.length, changed.join(", "));
-  await room.getByRole("button", { name: "Back to the whole room" }).click();
-  await page.waitForTimeout(400);
-  const roomHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire about this room" }).getAttribute("href")) ?? "");
-  ok("room enquiry lists every element", ["Curtains", "Blind", "Sofa", "Armchair", "Cushions", "Rug", "Wallpaper"].every((n) => roomHref.includes(`${n}:`)), `${roomHref.split("\n").length - 1} lines`);
+  ok("Enquire names the chosen curtains", enquireHref.includes(`"${checkedName}" curtains`), enquireHref.split("text=")[1] ?? "");
   const oldSections = await page.locator('section[aria-labelledby="looks-title"], section[aria-labelledby="decor-title"]').count();
   ok("Our looks is merged into the room (old sections gone)", oldSections === 0, `${oldSections} old sections`);
 
@@ -463,34 +422,17 @@ async function devtools(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("no sideways page scroll on phone", overflow <= 0, `${overflow}px extra`);
 
-  // Phone: the room is 16:9 like on a desktop, so the whole room is in view: no panning, every tap
-  // point (dot) inside the frame, and a sideways swipe does not move it.
+  // Phone: the room photo is 16:9 like on a desktop, the tap point is inside it, and it
+  // causes no sideways page scroll.
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1200);
-  const stageX = () => room.locator(".room-stage").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41);
   const fb = await room.locator(".room-frame").boundingBox();
   ok("phone: room frame is 16:9", Math.abs(fb.width / fb.height - 16 / 9) < 0.01, `${fb.width.toFixed(0)} x ${fb.height.toFixed(0)}`);
-  const dots = await room.locator("[data-spot] > span.relative").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
-  ok("phone: every tap point is fully inside the room", dots.length === 7 && dots.every((d) => d.l >= fb.x && d.r <= fb.x + fb.width && d.t >= fb.y && d.b <= fb.y + fb.height), `${dots.length} dots`);
-  const x0 = await stageX();
-  await room.locator('[data-room-item="armchair"]').click();
-  await page.waitForTimeout(1300);
-  const x1 = await stageX();
-  ok("phone: picking an element does not pan the room (it is all in view)", Math.abs(x1 - x0) < 1, `stage moved ${(x1 - x0).toFixed(0)} px`);
-  // A finger swipe to the left (real touch events).
-  const ty = fb.y + fb.height * 0.3;
-  let tx = fb.x + fb.width * 0.75;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: tx, y: ty }] });
-  for (let i = 1; i <= 10; i++) {
-    tx -= 20;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: tx, y: ty }] });
-    await page.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForTimeout(300);
-  const x2 = await stageX();
-  ok("phone: a sideways swipe does not move the room", Math.abs(x2 - x1) < 1, `moved ${(x2 - x1).toFixed(0)} px`);
+  const dot = await room.locator("[data-spot] > span.relative").boundingBox();
+  ok("phone: the tap point is fully inside the room", dot && dot.x >= fb.x && dot.x + dot.width <= fb.x + fb.width && dot.y >= fb.y && dot.y + dot.height <= fb.y + fb.height, dot ? `${dot.x.toFixed(0)},${dot.y.toFixed(0)}` : "missing");
+  const phoneFile = await room.locator("img.room-photo").first().evaluate((e) => e.currentSrc.split("/").pop());
+  ok("phone: the room photo is a phone-sized file", /-(640|960|1280)\.webp$/.test(phoneFile), phoneFile);
   const roomOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("phone: room causes no sideways page scroll", roomOverflow <= 0, `${roomOverflow}px extra`);
 
@@ -523,7 +465,7 @@ async function devtools(page) {
     heroImg: document.querySelector(".page-hero-img")?.complete,
     scrollDriven: CSS.supports("animation-timeline: scroll()") ? getComputedStyle(document.querySelector(".page-hero-media")).animationName : "not supported",
   }));
-  ok("About Us page loads with its photo header", res.status() === 200 && top.heroImg && /Kirti Nagar/.test(top.h1), `"${top.h1}"`);
+  ok("About Us page loads with its photo header", res.status() === 200 && top.heroImg && /Thoughtful Furnishings/.test(top.h1), `"${top.h1}"`);
   ok("header is transparent over the About Us photo", top.header === "rgba(0, 0, 0, 0)", top.header);
   ok("About Us photo drifts with the scroll", top.scrollDriven === "page-hero-drift" || top.scrollDriven === "not supported", top.scrollDriven);
 
