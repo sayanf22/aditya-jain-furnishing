@@ -12,9 +12,9 @@
 
 -- Hero slides (JSON array). Copy describes only the confirmed categories.
 INSERT INTO settings (key, value) VALUES ('hero_slides', '[
-  {"image": "demo/hero-upholstery", "alt": "Tan leather sofa in a sunlit room", "title": "Upholstery fabric in velvet, linen and leather.", "cta": "Explore upholstery fabric", "href": "/collection/upholstery-fabric"},
-  {"image": "demo/hero-curtains", "alt": "Curtain tied back beside a sunlit window", "title": "Curtains and blinds for every window.", "cta": "Explore curtains & blinds", "href": "/collection/curtains-blinds"},
-  {"image": "demo/hero-carpets", "alt": "Living room with a large patterned carpet", "title": "Carpets and mats for every room.", "cta": "Explore carpets & mats", "href": "/collection/carpets-mats"}
+  {"image": "demo/hero-upholstery", "alt": "Tan leather sofa in a sunlit room", "title": "Upholstery Fabrics & Leatherites elevating the look of your furniture!", "cta": "Explore upholstery fabric", "href": "/collection/upholstery-fabric"},
+  {"image": "demo/hero-curtains", "alt": "Curtain tied back beside a sunlit window", "title": "Beautiful Curtains and Blinds suiting every window!", "cta": "Explore curtains & blinds", "href": "/collection/curtains-blinds"},
+  {"image": "demo/hero-carpets", "alt": "Living room with a large patterned carpet", "title": "Carpets & Mats to enhance the look of your room!", "cta": "Explore carpets & mats", "href": "/collection/carpets-mats"}
 ]')
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;
 

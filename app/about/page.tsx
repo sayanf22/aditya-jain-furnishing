@@ -79,7 +79,7 @@ export default async function AboutPage() {
       <PageHero
         id="about-title"
         label="About us"
-        title={["Fabrics and furnishings,", { accent: "in Kirti Nagar" }]}
+        title={["Thoughtful Furnishings", { accent: "for beautiful spaces" }]}
         intro={`${contact.businessName} is a home furnishing showroom in Kirti Nagar, New Delhi.`}
         image={photos("about.hero").image}
         alt={photos("about.hero").alt ?? "Folded fabrics in many colours"}
