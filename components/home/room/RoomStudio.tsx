@@ -19,7 +19,6 @@ type Props = { room: RoomElement[]; whatsappBase: string | null };
 const LOOKS = [
   { key: "peach", name: "Peach sheer" },
   { key: "sage", name: "Sage velvet" },
-  { key: "charcoal", name: "Charcoal linen" },
 ] as const;
 const WIDTHS = [640, 960, 1280];
 const file = (key: string, w: number | "swatch") => `/demo/room/curtains-${key}-${w}.webp`;
@@ -138,8 +137,6 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                     tabIndex={-1}
                     aria-hidden="true"
                     className="room-curtain z-10"
-                    // Outlined only while the new curtains wipe in, so the photo stays clean.
-                    data-on={under !== null}
                     style={p}
                     onClick={nextLook}
                   />
@@ -178,7 +175,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                 <h3 className="mt-1.5 text-[1.6rem] leading-tight font-medium sm:text-[1.75rem]">Curtains</h3>
 
                 <p className="mt-6 text-[0.72rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">Choose a fabric</p>
-                <div role="radiogroup" aria-label="Choose a fabric" className="mt-3 grid grid-cols-3 gap-3">
+                <div role="radiogroup" aria-label="Choose a fabric" className="mt-3 grid grid-cols-2 gap-3">
                   {LOOKS.map((l, i) => {
                     const on = i === look;
                     return (

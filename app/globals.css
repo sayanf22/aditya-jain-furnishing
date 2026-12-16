@@ -629,23 +629,14 @@ address {
     room-curtains-down 1.3s cubic-bezier(0.65, 0, 0.25, 1) both,
     room-photo-fade 0.45s ease-out both;
 }
-/* The curtain panels: tap areas over the photo, outlined when picked. */
+/* The curtain panels: invisible tap areas over the photo (no outline, tint or tap flash, so
+   nothing is drawn over the curtains). Keyboard users have the tap point and the fabric list. */
 .room-curtain {
   position: absolute;
-  border-radius: 0.4rem;
   cursor: pointer;
-  outline: 2px solid rgb(255 255 255 / 0);
-  outline-offset: 3px;
-  background: rgb(255 255 255 / 0);
-  transition:
-    outline-color 0.35s ease,
-    background-color 0.3s ease;
-}
-.room-curtain:hover {
-  background: rgb(255 255 255 / 0.08);
-}
-.room-curtain[data-on="true"] {
-  outline-color: rgb(255 255 255 / 0.95);
+  background: transparent;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Tap points. The centring uses `translate` so the pop-in (transform)

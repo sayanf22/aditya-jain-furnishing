@@ -269,7 +269,7 @@ async function devtools(page) {
   ok("room frame is 16:9", Math.abs(frameBox.width / frameBox.height - 16 / 9) < 0.01, (frameBox.width / frameBox.height).toFixed(3));
   const svgs = await room.locator(".room-frame svg").count();
   const photos = await room.locator("img.room-photo").evaluateAll((els) => els.map((e) => ({ look: e.dataset.look, ok: e.complete && e.naturalWidth > 0 })));
-  ok("room is the photo (no drawing), one photo per curtain look, all load", svgs === 0 && photos.length === 3 && photos.every((p) => p.ok), JSON.stringify(photos));
+  ok("room is the photo (no drawing), one photo per curtain look, all load", svgs === 0 && photos.length === 2 && photos.every((p) => p.ok), JSON.stringify(photos));
   const topLook = () => room.locator("img.room-photo").evaluateAll((els) => els.find((e) => e.style.zIndex === "2")?.dataset.look);
   // Tap the curtain fabric itself (the right-hand panel, away from its dot): the next look shows.
   const at = (x, y) => [frameBox.x + (x / 1280) * frameBox.width, frameBox.y + (y / 720) * frameBox.height];
@@ -278,19 +278,22 @@ async function devtools(page) {
   await page.mouse.click(...at(790, 220));
   await page.waitForTimeout(420);
   const midClip = await room.locator("img.room-photo-in").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
+  // Nothing is drawn over the curtains while they change (no outline or tint on the tap areas).
+  const marks = await room.locator(".room-curtain").evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); return `${s.outlineStyle}/${s.backgroundColor}/${s.borderStyle}`; }));
   const ct = await changeTiming;
   await page.waitForTimeout(1200);
   const second = await topLook();
   ok("tapping the curtains shows the next look", first === "peach" && second === "sage", `${first} -> ${second}`);
   ok("the new curtains wipe down over the old ones", /inset\(0px 0px [1-9]/.test(midClip), midClip);
+  ok("no outline or tint over the curtains", marks.length === 2 && marks.every((m) => m === "none/rgba(0, 0, 0, 0)/none"), marks.join(", "));
   smooth("curtain change smooth", ct.over50 <= 1, `p95 ${ct.p95.toFixed(1)} ms, max ${ct.max.toFixed(1)} ms, frames >50ms: ${ct.over50}`);
   const hint = await room.locator(".room-hint").evaluate((e) => Number(getComputedStyle(e).opacity));
   ok("room hint goes once the curtains are tapped", hint < 0.1, `opacity ${hint}`);
   // Pick a fabric from the panel.
-  await room.locator('[role="radio"][data-look="charcoal"]').click();
+  await room.locator('[role="radio"][data-look="peach"]').click();
   await page.waitForTimeout(1500);
   const checkedName = await room.locator('[role="radio"][aria-checked="true"]').innerText();
-  ok("picking a fabric changes the curtains", (await topLook()) === "charcoal" && checkedName === "Charcoal linen", `${await topLook()} (${checkedName})`);
+  ok("picking a fabric changes the curtains", (await topLook()) === "peach" && checkedName === "Peach sheer", `${await topLook()} (${checkedName})`);
   const enquireHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
   ok("Enquire names the chosen curtains", enquireHref.includes(`"${checkedName}" curtains`), enquireHref.split("text=")[1] ?? "");
   const oldSections = await page.locator('section[aria-labelledby="looks-title"], section[aria-labelledby="decor-title"]').count();
