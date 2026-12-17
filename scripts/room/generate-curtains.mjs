@@ -2,9 +2,9 @@
 // (intaractive_home/image.png) with OpenAI's image edit endpoint, one request per look.
 // Method and rules: the "room-photo-edits" Kiro skill (~/.kiro/skills/room-photo-edits/SKILL.md).
 //
-//   $env:OPENAI_API_KEY = "<key>"; node scripts/room/generate-curtains.mjs <look> [--quality high|xhigh] [--complexity low|medium]
+//   node scripts/room/generate-curtains.mjs <look> [--quality high|xhigh] [--complexity low|medium]
 //
-// The key is read from the environment only; it is never written to a file. Model and settings
+// The key comes from openai-key.mjs (OPENAI_API_KEY, else the gitignored .secrets/openai.key). Model and settings
 // follow the OpenAI image generation guide (developers.openai.com/api/docs/guides/image-generation):
 // gpt-image-2.6-sunburst ("where editing precision matters most"), the room photo first, a markup
 // layer that circles the curtains, and a close-up of the original curtains as a second
@@ -14,11 +14,11 @@
 import { writeFile, mkdir } from "node:fs/promises";
 import sharp from "sharp";
 import { PANELS_FOR_BUILD as PANELS } from "./panels.mjs";
+import { openaiKey } from "./openai-key.mjs";
 
 const SRC = "intaractive_home/image.png";
 const OUT = ".stock/room";
-const KEY = process.env.OPENAI_API_KEY;
-if (!KEY) throw new Error("Set OPENAI_API_KEY first.");
+const KEY = await openaiKey();
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);

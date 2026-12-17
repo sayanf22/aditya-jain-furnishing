@@ -50,3 +50,8 @@ IMG_*.PNG
 Delta Shining Your Home Logo.png
 # The client's original photo downloads (encoded by scripts/stock/client-photos.mjs)
 updates/
+# The client's fabric, cushion, rug and wallpaper photos for the interactive room (raw and converted)
+image_genaration/
+# Local API keys (the OpenAI key for scripts/room/generate-*.mjs). Never in git, and not in .env*
+# or .dev.vars either: OpenNext copies .env* values into the Worker build (next-env.mjs).
+.secrets/
