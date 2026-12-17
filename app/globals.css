@@ -596,7 +596,9 @@ address {
 /* Interactive room (components/home/room/RoomStudio.tsx): the client's room
    photo, 16:9 on every screen, one photo per curtain look. The looks differ
    only in the curtains (scripts/room/build-room.mjs), so the new photo is
-   wiped in from the top over the old one and only the curtains change. */
+   wiped in from the top over the old one and only the curtains change. The
+   cushions are transparent layers over the photo (build-cushions.py), wiped
+   in the same way. */
 .room-frame {
   container-type: size;
   touch-action: pan-y;
@@ -629,9 +631,42 @@ address {
     room-curtains-down 1.3s cubic-bezier(0.65, 0, 0.25, 1) both,
     room-photo-fade 0.45s ease-out both;
 }
-/* The curtain panels: invisible tap areas over the photo (no outline, tint or tap flash, so
-   nothing is drawn over the curtains). Keyboard users have the tap point and the fabric list. */
-.room-curtain {
+/* The cushion looks: a transparent image over the four cushions, above the
+   curtain photos. A new look wipes down over the old one in the curtains'
+   way (shorter, as the cushions are a short strip of the photo); going back
+   to the client's own cushions wipes the old layer away from the top. */
+.room-layer {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+@keyframes room-layer-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes room-layer-up {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+.room-layer-in {
+  animation:
+    room-layer-down 0.9s cubic-bezier(0.65, 0, 0.25, 1) both,
+    room-photo-fade 0.35s ease-out both;
+}
+.room-layer-out {
+  animation: room-layer-up 0.9s cubic-bezier(0.65, 0, 0.25, 1) both;
+}
+/* The curtain panels and the cushions: invisible tap areas over the photo (no outline, tint or tap
+   flash, so nothing is drawn over them). Keyboard users have the tap points and the fabric lists. */
+.room-area {
   position: absolute;
   cursor: pointer;
   background: transparent;

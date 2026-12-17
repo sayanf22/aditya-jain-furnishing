@@ -6,9 +6,12 @@
 //     one; names never re-wrap and nothing overlaps (desktop)
 //   - Home after a client-side link and after back/forward shows everything
 //   - footer spans the full width
-//   - interactive room: tap points and shapes pick an element, its
-//     description shows, every element changes fabric (wipe or fade),
-//     smoothly; 16:9 on every screen, so on a phone the whole room is in view (no panning)
+//   - interactive room (the client's photo): tapping the curtains or the
+//     cushions (or their tap points) wipes in their next look, smoothly, with
+//     nothing drawn over them; the panel opens the item tapped, its arrows
+//     switch items, picking a look changes it and Enquire names it; cushion
+//     looks are layers that stay when the curtains change; 16:9 on every
+//     screen, so on a phone the whole room is in view (no panning)
 //   - no <video> anywhere
 //   - enquiry form errors, B2B firm field and submit
 //   - phone menu opens and closes
@@ -261,7 +264,8 @@ async function devtools(page) {
   ok("no overlapping text in category cards", overlaps(rest) === 0 && overlaps(open) === 0, `rest ${overlaps(rest)}, open ${overlaps(open)}`);
   smooth("category hover smooth", catTiming.over50 <= 1, `p95 ${catTiming.p95.toFixed(1)} ms, max ${catTiming.max.toFixed(1)} ms, frames >50ms: ${catTiming.over50}`);
 
-  // Interactive room (Home 03): the client's room photo; the curtains change between three looks.
+  // Interactive room (Home 03): the client's room photo; the curtains (two looks) and the cushions
+  // (the client's own and two more, as layers over the photo) change.
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1400);
@@ -270,7 +274,14 @@ async function devtools(page) {
   const svgs = await room.locator(".room-frame svg").count();
   const photos = await room.locator("img.room-photo").evaluateAll((els) => els.map((e) => ({ look: e.dataset.look, ok: e.complete && e.naturalWidth > 0 })));
   ok("room is the photo (no drawing), one photo per curtain look, all load", svgs === 0 && photos.length === 2 && photos.every((p) => p.ok), JSON.stringify(photos));
+  const layers = await room.locator("img.room-layer").evaluateAll((els) => els.map((e) => ({ look: e.dataset.layer, ok: e.complete && e.naturalWidth > 0, opacity: getComputedStyle(e).opacity })));
+  ok("one cushion layer per new look, all load, none shown at first", layers.length === 2 && layers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(layers));
+  const spots = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => e.dataset.spot).join(", "));
+  ok("tap points on the curtains and on the cushions", spots === "curtains, cushions", spots);
   const topLook = () => room.locator("img.room-photo").evaluateAll((els) => els.find((e) => e.style.zIndex === "2")?.dataset.look);
+  // The cushion layer on top ("none": the client's own cushions, the photo itself).
+  const topLayer = () => room.locator("img.room-layer").evaluateAll((els) => els.filter((e) => e.style.opacity === "1").sort((a, b) => b.style.zIndex - a.style.zIndex)[0]?.dataset.layer ?? "none");
+  const openItem = () => room.locator("h3").innerText();
   // Tap the curtain fabric itself (the right-hand panel, away from its dot): the next look shows.
   const at = (x, y) => [frameBox.x + (x / 1280) * frameBox.width, frameBox.y + (y / 720) * frameBox.height];
   const first = await topLook();
@@ -278,25 +289,64 @@ async function devtools(page) {
   await page.mouse.click(...at(790, 220));
   await page.waitForTimeout(420);
   const midClip = await room.locator("img.room-photo-in").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
-  // Nothing is drawn over the curtains while they change (no outline or tint on the tap areas).
+  // Nothing is drawn over the curtains or the cushions (no outline or tint on the tap areas).
   // Border width, not style: Tailwind's reset gives every element `border: 0 solid`.
-  const marks = await room.locator(".room-curtain").evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); const bw = ["Top", "Right", "Bottom", "Left"].reduce((n, k) => n + parseFloat(s[`border${k}Width`]), 0); return `${s.outlineStyle}/${s.backgroundColor}/${bw}px/${s.boxShadow}`; }));
+  const marks = await room.locator(".room-area").evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); const bw = ["Top", "Right", "Bottom", "Left"].reduce((n, k) => n + parseFloat(s[`border${k}Width`]), 0); return `${e.dataset.area}:${s.outlineStyle}/${s.backgroundColor}/${bw}px/${s.boxShadow}`; }));
   const ct = await changeTiming;
   await page.waitForTimeout(1200);
   const second = await topLook();
   ok("tapping the curtains shows the next look", first === "peach" && second === "sage", `${first} -> ${second}`);
   ok("the new curtains wipe down over the old ones", /inset\(0px 0px [1-9]/.test(midClip), midClip);
-  ok("no outline or tint over the curtains", marks.length === 2 && marks.every((m) => m === "none/rgba(0, 0, 0, 0)/0px/none"), marks.join(", "));
+  ok("no outline or tint over the curtains or the cushions", marks.length === 4 && marks.every((m) => /^(curtains|cushions):none\/rgba\(0, 0, 0, 0\)\/0px\/none$/.test(m)), marks.join(", "));
   smooth("curtain change smooth", ct.over50 <= 1, `p95 ${ct.p95.toFixed(1)} ms, max ${ct.max.toFixed(1)} ms, frames >50ms: ${ct.over50}`);
   const hint = await room.locator(".room-hint").evaluate((e) => Number(getComputedStyle(e).opacity));
   ok("room hint goes once the curtains are tapped", hint < 0.1, `opacity ${hint}`);
   // Pick a fabric from the panel.
   await room.locator('[role="radio"][data-look="peach"]').click();
   await page.waitForTimeout(1500);
-  const checkedName = await room.locator('[role="radio"][aria-checked="true"]').innerText();
+  const checkedName = await room.locator('[data-element="curtains"] [role="radio"][aria-checked="true"]').innerText();
   ok("picking a fabric changes the curtains", (await topLook()) === "peach" && checkedName === "Peach sheer", `${await topLook()} (${checkedName})`);
   const enquireHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
   ok("Enquire names the chosen curtains", enquireHref.includes(`"${checkedName}" curtains`), enquireHref.split("text=")[1] ?? "");
+
+  // Cushions: tap one (the left-hand printed cushion, away from the tap point). The next look wipes
+  // down over the cushions only, the curtains stay, and the panel opens the cushions.
+  const onPhoto = (x, y) => [frameBox.x + (x / 1672) * frameBox.width, frameBox.y + (y / 941) * frameBox.height];
+  const cushionTiming = frameTiming(page, 1100);
+  await page.mouse.click(...onPhoto(640, 530));
+  await page.waitForTimeout(300);
+  const layerClip = await room.locator("img.room-layer-in").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
+  const cu = await cushionTiming;
+  await page.waitForTimeout(900);
+  const cushionLook = await topLayer();
+  ok("tapping the cushions shows the next look over the same curtains", cushionLook === "abstract" && (await topLook()) === "peach", `${cushionLook} over ${await topLook()}`);
+  ok("the new cushions wipe down over the old ones", /inset\(0px 0px [1-9]/.test(layerClip), layerClip);
+  ok("tapping the cushions opens them in the panel", (await openItem()) === "Cushions", await openItem());
+  smooth("cushion change smooth", cu.over50 <= 1, `p95 ${cu.p95.toFixed(1)} ms, max ${cu.max.toFixed(1)} ms, frames >50ms: ${cu.over50}`);
+  // The cushions' tap point shows the next look, which stays when the curtains change under it.
+  await room.locator('[data-spot="cushions"]').click();
+  await page.waitForTimeout(1200);
+  const bySpot = await topLayer();
+  await page.mouse.click(...at(790, 220));
+  await page.waitForTimeout(1600);
+  const kept = await topLayer();
+  ok("the cushions' tap point shows the next look; it stays when the curtains change", bySpot === "jacobean" && kept === "jacobean" && (await topLook()) === "sage", `${bySpot}, then ${kept} over ${await topLook()}`);
+  // The panel's arrow opens the cushions again (the curtains tap opened the curtains); picking the
+  // client's own cushions wipes the new ones away from the top.
+  await room.getByRole("button", { name: "Next item: Cushions" }).click();
+  await page.waitForTimeout(1000);
+  const byArrow = await openItem();
+  await room.locator('[role="radio"][data-look="mono"]').click();
+  await page.waitForTimeout(300);
+  const outClip = await room.locator("img.room-layer-out").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
+  await page.waitForTimeout(1000);
+  const cleared = await room.locator("img.room-layer").evaluateAll((els) => els.every((e) => getComputedStyle(e).opacity === "0"));
+  const cushionName = await room.locator('[data-element="cushions"] [role="radio"][aria-checked="true"]').innerText();
+  ok("the panel's arrow opens the cushions", byArrow === "Cushions", byArrow);
+  ok("picking the client's own cushions wipes the new ones away", cleared && /inset\([1-9]/.test(outClip) && cushionName === "Black and white print", `${outClip}, ${cushionName}, cleared ${cleared}`);
+  const cushionHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
+  const cushionView = await room.getByRole("link", { name: /^View / }).getAttribute("href");
+  ok("Enquire names the chosen cushions; View goes to the cushions", cushionHref.includes('"Black and white print and plain beige" cushions') && cushionView === "/collection/cushions", `${cushionHref.split("text=")[1] ?? ""} | ${cushionView}`);
   const oldSections = await page.locator('section[aria-labelledby="looks-title"], section[aria-labelledby="decor-title"]').count();
   ok("Our looks is merged into the room (old sections gone)", oldSections === 0, `${oldSections} old sections`);
 
@@ -433,10 +483,20 @@ async function devtools(page) {
   await page.waitForTimeout(1200);
   const fb = await room.locator(".room-frame").boundingBox();
   ok("phone: room frame is 16:9", Math.abs(fb.width / fb.height - 16 / 9) < 0.01, `${fb.width.toFixed(0)} x ${fb.height.toFixed(0)}`);
-  const dot = await room.locator("[data-spot] > span.relative").boundingBox();
-  ok("phone: the tap point is fully inside the room", dot && dot.x >= fb.x && dot.x + dot.width <= fb.x + fb.width && dot.y >= fb.y && dot.y + dot.height <= fb.y + fb.height, dot ? `${dot.x.toFixed(0)},${dot.y.toFixed(0)}` : "missing");
+  const dots = await room.locator("[data-spot] > span.relative").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  ok("phone: both tap points are fully inside the room", dots.length === 2 && dots.every(([l, t, r, b]) => l >= fb.x && r <= fb.x + fb.width && t >= fb.y && b <= fb.y + fb.height), JSON.stringify(dots.map((d) => d.map(Math.round))));
+  const spotCentres = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+  const apart = Math.hypot(spotCentres[0][0] - spotCentres[1][0], spotCentres[0][1] - spotCentres[1][1]);
+  ok("phone: the two tap points' 44 px tap areas don't overlap", apart >= 44, `${apart.toFixed(0)} px apart`);
   const phoneFile = await room.locator("img.room-photo").first().evaluate((e) => e.currentSrc.split("/").pop());
   ok("phone: the room photo is a phone-sized file", /-(640|960|1280)\.webp$/.test(phoneFile), phoneFile);
+  // A finger on a cushion changes the cushions; their layer is a phone-sized file too.
+  await page.touchscreen.tap(fb.x + (640 / 1672) * fb.width, fb.y + (530 / 941) * fb.height);
+  await page.waitForTimeout(1600);
+  const phoneLayer = await room.locator("img.room-layer").evaluateAll((els) => els.find((e) => e.style.opacity === "1")?.dataset.layer ?? "none");
+  const layerFile = await room.locator('img.room-layer[data-layer="abstract"]').evaluate((e) => e.currentSrc.split("/").pop());
+  ok("phone: tapping a cushion changes the cushions", phoneLayer === "abstract", phoneLayer);
+  ok("phone: the cushion layer is a phone-sized file", /^cushions-abstract-(640|960|1280)\.webp$/.test(layerFile), layerFile);
   const roomOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("phone: room causes no sideways page scroll", roomOverflow <= 0, `${roomOverflow}px extra`);
 
