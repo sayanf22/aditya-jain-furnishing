@@ -45,7 +45,7 @@ export default async function ContactPage() {
         title={["Talk to", { accent: "the showroom" }]}
         intro={"Let’s bring your vision to life with fabrics and furnishings that transform every space.\nConnect with us to find the perfect solution to your requirements!"}
         image={photos("contact.hero").image}
-        alt={photos("contact.hero").alt ?? "White sheer curtains at a window"}
+        alt={photos("contact.hero").alt ?? "A hand turning through fabric sample books"}
         size="short"
       />
 

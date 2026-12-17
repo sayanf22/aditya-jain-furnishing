@@ -48,3 +48,5 @@ public/m/
 .agents/
 IMG_*.PNG
 Delta Shining Your Home Logo.png
+# The client's original photo downloads (encoded by scripts/stock/client-photos.mjs)
+updates/

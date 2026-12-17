@@ -32,7 +32,7 @@ const vars = Object.fromEntries(
 const EMAIL = "owner@example.com";
 const PASSWORD = "correct horse battery 1";
 const PHOTO_A = resolve("public/demo/about-hero-1080.webp");
-const PHOTO_B = resolve("public/demo/about-hero-2048.webp");
+const PHOTO_B = resolve("public/demo/about-hero-1672.webp");
 
 const results = [];
 let current = "";

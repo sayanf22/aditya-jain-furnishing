@@ -82,7 +82,7 @@ export default async function AboutPage() {
         title={["Thoughtful Furnishings", { accent: "for beautiful spaces" }]}
         intro={`${contact.businessName} is a home furnishing showroom in Kirti Nagar, New Delhi.`}
         image={photos("about.hero").image}
-        alt={photos("about.hero").alt ?? "Folded fabrics in many colours"}
+        alt={photos("about.hero").alt ?? "A burgundy sofa with cushions and a throw in a lamp-lit living room"}
       />
 
       {/* Who we are */}
