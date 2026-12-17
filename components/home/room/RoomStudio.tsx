@@ -20,14 +20,15 @@ const LOOKS = [
   { key: "peach", name: "Peach sheer" },
   { key: "sage", name: "Sage velvet" },
 ] as const;
-const WIDTHS = [640, 960, 1280];
+const WIDTHS = [640, 960, 1280, 1672];
 const file = (key: string, w: number | "swatch") => `/demo/room/curtains-${key}-${w}.webp`;
 const srcSet = (key: string) => WIDTHS.map((w) => `${file(key, w)} ${w}w`).join(", ");
 // The room column: the page width less the shell padding on phones (the room runs to the edge of
-// the beige box there), less the 22rem / 24rem panel and gaps from 1024 px. The photo is 1280 px.
+// the beige box there), less the 22rem / 24rem panel and gaps from 1024 px. The photo is 1672 px
+// (the client's full-size photo, 17 Dec 2026).
 const SIZES = "(min-width: 1280px) calc(100vw - 33rem), (min-width: 1024px) calc(100vw - 30rem), calc(100vw - 1.5rem)";
 
-// The two curtain panels in the 1280 x 720 photo, as a share of its width and height
+// The two curtain panels, measured on the photo at 1280 x 720, as a share of its width and height
 // (scripts/room/panels.mjs), and the tap point on the left panel.
 const PANELS = [
   [442, 27, 556, 341],
@@ -109,13 +110,13 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       key={l.key}
-                      src={file(l.key, 1280)}
+                      src={file(l.key, 1672)}
                       srcSet={srcSet(l.key)}
                       sizes={SIZES}
                       alt={top ? `A living room with ${l.name.toLowerCase()} curtains, a grey sofa, floral wallpaper and a wooden blind` : ""}
                       aria-hidden={!top}
-                      width={1280}
-                      height={720}
+                      width={1672}
+                      height={941}
                       loading="lazy"
                       decoding="async"
                       draggable={false}

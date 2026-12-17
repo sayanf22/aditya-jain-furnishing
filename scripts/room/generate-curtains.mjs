@@ -11,7 +11,7 @@
 // (reference) image so the new fabric is lit the same way, at the photo's own 1280x720 size.
 // The raw result goes to .stock/room/raw-<look>.png; scripts/room/build-room.mjs then keeps only
 // the curtains from it and matches their light to the original photo.
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir } from "node:fs/promises";
 import sharp from "sharp";
 import { PANELS_FOR_BUILD as PANELS } from "./panels.mjs";
 
@@ -48,10 +48,12 @@ async function markup() {
 }
 
 await mkdir(OUT, { recursive: true });
-const photo = await readFile(SRC);
+// The photo is 1672x941 since 17 Dec 2026; the request, the markup and the panel boxes are
+// 1280x720 (build-room.mjs scales the result back up).
+const photo = await sharp(SRC).resize(1280, 720, { fit: "fill" }).png().toBuffer();
 const layer = await markup();
 // The window wall with both original curtains, enlarged, as the lighting reference.
-const closeUp = await sharp(SRC).extract({ left: 400, top: 0, width: 480, height: 384 }).resize(1200, 960).png().toBuffer();
+const closeUp = await sharp(photo).extract({ left: 400, top: 0, width: 480, height: 384 }).resize(1200, 960).png().toBuffer();
 
 const form = new FormData();
 form.append("model", "gpt-image-2.6-sunburst");

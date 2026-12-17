@@ -279,13 +279,14 @@ async function devtools(page) {
   await page.waitForTimeout(420);
   const midClip = await room.locator("img.room-photo-in").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
   // Nothing is drawn over the curtains while they change (no outline or tint on the tap areas).
-  const marks = await room.locator(".room-curtain").evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); return `${s.outlineStyle}/${s.backgroundColor}/${s.borderStyle}`; }));
+  // Border width, not style: Tailwind's reset gives every element `border: 0 solid`.
+  const marks = await room.locator(".room-curtain").evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); const bw = ["Top", "Right", "Bottom", "Left"].reduce((n, k) => n + parseFloat(s[`border${k}Width`]), 0); return `${s.outlineStyle}/${s.backgroundColor}/${bw}px/${s.boxShadow}`; }));
   const ct = await changeTiming;
   await page.waitForTimeout(1200);
   const second = await topLook();
   ok("tapping the curtains shows the next look", first === "peach" && second === "sage", `${first} -> ${second}`);
   ok("the new curtains wipe down over the old ones", /inset\(0px 0px [1-9]/.test(midClip), midClip);
-  ok("no outline or tint over the curtains", marks.length === 2 && marks.every((m) => m === "none/rgba(0, 0, 0, 0)/none"), marks.join(", "));
+  ok("no outline or tint over the curtains", marks.length === 2 && marks.every((m) => m === "none/rgba(0, 0, 0, 0)/0px/none"), marks.join(", "));
   smooth("curtain change smooth", ct.over50 <= 1, `p95 ${ct.p95.toFixed(1)} ms, max ${ct.max.toFixed(1)} ms, frames >50ms: ${ct.over50}`);
   const hint = await room.locator(".room-hint").evaluate((e) => Number(getComputedStyle(e).opacity));
   ok("room hint goes once the curtains are tapped", hint < 0.1, `opacity ${hint}`);

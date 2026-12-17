@@ -7,12 +7,16 @@
 //      brightened, keeps its own folds and weave, and already-bright pixels are spared.
 //   2. Only the curtain area (plus a small margin, softened at the edge) comes from the generated
 //      image; every other pixel is the client's own, so switching looks changes nothing else.
-//   3. WebP at 640, 960 and 1280 px wide (the photo is 1280 px), and a round-swatch crop.
+//   3. WebP at 640, 960, 1280 and the photo's own width (1672 px since the client's full-size
+//      photo of 17 Dec 2026), and a round-swatch crop.
+// Everything runs at the photo's own size. The curtain boxes (panels.mjs) and the generated
+// looks are 1280x720, so both are scaled up to it; the generated fabric is sharpened a little
+// after scaling so it is as crisp as the photo around it (SHARPEN).
 //
 //   node scripts/room/build-room.mjs [--preview <look> <s> ...]   (preview: .stock/room/light-<look>-<s>.png only)
 import { mkdir } from "node:fs/promises";
 import sharp from "sharp";
-import { PANELS_FOR_BUILD as PANELS } from "./panels.mjs";
+import { PANELS_FOR_BUILD } from "./panels.mjs";
 
 const SRC = "intaractive_home/image.png";
 const RAW = ".stock/room";
@@ -21,20 +25,27 @@ const OUT = "public/demo/room";
 // at 0.4–0.8 against the original: 0.75 matches its glow without washing the green out).
 const LOOKS = ["peach", "sage"]; // peach: the client's photo as it is
 const LIGHT = { sage: 0.75 };
-const WIDTHS = [640, 960, 1280];
-const W = 1280, H = 720;
+// 0.45: the scaled-up fabric then has as much fine detail per pixel, relative to its 1280 px
+// self, as the client's photo has at 1672 against 1280 (0.74; unsharpened 0.62).
+const SHARPEN = Number(process.env.SHARPEN ?? 0.45);
+
+const { width: W, height: H } = await sharp(SRC).metadata();
+const sx = W / 1280, sy = H / 720, s1 = Math.max(sx, sy);
+const PANELS = PANELS_FOR_BUILD.map(([x0, y0, x1, y1]) => [Math.round(x0 * sx), Math.round(y0 * sy), Math.round(x1 * sx), Math.round(y1 * sy)]);
+const WIDTHS = [...[640, 960, 1280].filter((w) => w < W), W];
+const px = (n) => Math.round(n * s1);
 
 const preview = process.argv.includes("--preview") ? process.argv.slice(process.argv.indexOf("--preview") + 1) : null;
 await mkdir(OUT, { recursive: true });
 
 // Where the generated pixels are used: the curtain panels plus a margin, softened at the edge.
-const rect = (pad) => PANELS.map(([x0, y0, x1, y1]) => `<rect x="${x0 - pad}" y="${y0 - 3}" width="${x1 - x0 + pad * 2}" height="${y1 - y0 + pad + 3}" fill="#fff"/>`).join("");
+const rect = (pad) => PANELS.map(([x0, y0, x1, y1]) => `<rect x="${x0 - pad}" y="${y0 - px(3)}" width="${x1 - x0 + pad * 2}" height="${y1 - y0 + pad + px(3)}" fill="#fff"/>`).join("");
 const maskOf = async (pad, blur) =>
   sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#000"/>${rect(pad)}</svg>`)).blur(blur).greyscale().raw().toBuffer();
-const mask = await maskOf(10, 3);
+const mask = await maskOf(px(10), 3 * s1);
 // Where the window light is added: the fabric only, not the margin (the bright window gap
 // beside the inner edges would otherwise come out blown white).
-const fabric = await maskOf(-2, 2);
+const fabric = await maskOf(-px(2), 2 * s1);
 // The panels themselves (no margin), for measuring light.
 const inPanel = (p) => {
   const x = p % W, y = (p / W) | 0;
@@ -45,7 +56,7 @@ const base = await sharp(SRC).removeAlpha().raw().toBuffer();
 // Window light on the original curtains, per colour channel: the photo blurred hard (folds and
 // weave gone), divided by the curtains' own shade (the darkest fifth of the panels). 1 in the
 // shade, above 1 where the window light falls; its colour is the light's colour.
-const broad = await sharp(base, { raw: { width: W, height: H, channels: 3 } }).blur(16).raw().toBuffer();
+const broad = await sharp(base, { raw: { width: W, height: H, channels: 3 } }).blur(16 * s1).raw().toBuffer();
 const shade = (() => {
   const px = [];
   for (let p = 0; p < W * H; p++) if (inPanel(p)) px.push(p);
@@ -59,7 +70,8 @@ const shade = (() => {
 // s: 0 = none, 1 = as strong as on the original) on top. It is only ever brightened.
 async function compose(look, s) {
   if (look === "peach") return base;
-  const gen = await sharp(`${RAW}/raw-${look}.png`).removeAlpha().resize(W, H).raw().toBuffer();
+  const scaled = await sharp(`${RAW}/raw-${look}.png`).removeAlpha().resize(W, H, { fit: "fill", kernel: "lanczos3" }).png().toBuffer();
+  const gen = await (W > 1280 && SHARPEN > 0 ? sharp(scaled).sharpen({ sigma: SHARPEN }) : sharp(scaled)).raw().toBuffer();
   const out = Buffer.alloc(base.length);
   for (let p = 0, i = 0; p < W * H; p++, i += 3) {
     const a = mask[p] / 255, f = fabric[p] / 255;
@@ -90,6 +102,6 @@ if (preview) {
       console.log(`  ${look} ${w}: ${(info.size / 1024).toFixed(1)} KB`);
     }
     // Swatch: a square of the left panel's fabric, in its lit middle.
-    await img.clone().extract({ left: 470, top: 120, width: 72, height: 72 }).resize(96, 96).webp({ quality: 85 }).toFile(`${OUT}/curtains-${look}-swatch.webp`);
+    await img.clone().extract({ left: Math.round(470 * sx), top: Math.round(120 * sy), width: px(72), height: px(72) }).resize(96, 96).webp({ quality: 85 }).toFile(`${OUT}/curtains-${look}-swatch.webp`);
   }
 }
