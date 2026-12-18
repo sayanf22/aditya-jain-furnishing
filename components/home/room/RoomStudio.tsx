@@ -6,8 +6,9 @@
 //   scripts/room/generate-curtains.mjs and build-room.mjs). The looks differ only in the curtains, so
 //   a new look is wiped in from the top over the old one and nothing else in the room moves.
 // - Cushions: at each end of the sofa a printed cushion stands in front of a plain one. A look
-//   re-covers all four together, the print in front and the plain fabric behind, as the client's own
-//   cushion photos pair them. Each look is a transparent layer over the four cushions
+//   re-covers the four together as the client's own photo of that design pairs them: a second
+//   fabric behind the print, the print on all four, or the plain beige kept behind it. Each look is
+//   a transparent layer over the four cushions
 //   (public/demo/room/cushions-*, made by scripts/room/generate-cushions.mjs and build-cushions.py),
 //   laid over whichever curtain photo is shown, so any curtains go with any cushions. The first look
 //   is the photo as it is, so it has no layer.
@@ -34,11 +35,16 @@ const CUSHIONS: Look[] = [
   { key: "mono", name: "Black and white print", full: "Black and white print and plain beige" },
   { key: "abstract", name: "Abstract print", full: "Abstract print and plain navy", layer: true },
   { key: "jacobean", name: "Jacobean print", full: "Jacobean print and plain navy", layer: true },
+  { key: "floral", name: "Floral print", full: "Floral print and plain blue-grey", layer: true },
+  // All four cushions in the one print, as in the client's photo of this design.
+  { key: "kilim", name: "Kilim print", layer: true },
+  { key: "lines", name: "Striped print", full: "Striped print and kilim print", layer: true },
+  { key: "botanical", name: "Botanical print", full: "Botanical print and plain beige", layer: true },
 ];
 // The items, in the panel's order, with their collection (used until the database names it).
 const ELEMENTS: { slug: Slug; name: string; collection: [string, string]; looks: Look[]; cols: string }[] = [
   { slug: "curtains", name: "Curtains", collection: ["Curtains & Blinds", "curtains-blinds"], looks: CURTAINS, cols: "grid-cols-2" },
-  { slug: "cushions", name: "Cushions", collection: ["Cushions", "cushions"], looks: CUSHIONS, cols: "grid-cols-3" },
+  { slug: "cushions", name: "Cushions", collection: ["Cushions", "cushions"], looks: CUSHIONS, cols: "grid-cols-4" },
 ];
 const at = (slug: Slug) => ELEMENTS.findIndex((e) => e.slug === slug);
 
@@ -362,12 +368,12 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                                 className="group flex justify-center"
                               >
                                 <span
-                                  className={`block rounded-full p-[3px] transition-[box-shadow,transform] duration-300 group-hover:scale-105 ${
+                                  className={`block min-w-0 rounded-full p-[3px] transition-[box-shadow,transform] duration-300 group-hover:scale-105 ${
                                     sel ? "shadow-[0_0_0_2px_var(--color-terracotta)]" : "shadow-[0_0_0_1px_rgba(20,20,20,0.15)]"
                                   }`}
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={`/demo/room/${el.slug}-${l.key}-swatch.webp`} alt="" width={56} height={56} loading="lazy" decoding="async" className="block h-14 w-14 rounded-full object-cover" />
+                                  <img src={`/demo/room/${el.slug}-${l.key}-swatch.webp`} alt="" width={56} height={56} loading="lazy" decoding="async" className="block aspect-square h-auto w-14 max-w-full rounded-full object-cover" />
                                 </span>
                               </button>
                             );

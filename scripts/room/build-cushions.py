@@ -34,7 +34,8 @@ WIDTHS = [640, 960, 1280, 1672]
 # part of the plain cushion behind it (inside it, clear of the printed one).
 SWATCH_PRINT = (344, 301, 440, 397)
 SWATCH_PLAIN = (195, 285, 260, 350)
-LOOKS = ["abstract", "jacobean"]  # the generated looks, in their order on the site after the client's own
+LOOKS = ["abstract", "jacobean", "floral", "kilim", "lines", "botanical"]  # the generated looks, in their order on the site after the client's own
+SAME = {"kilim"}  # looks whose cushions behind are in the same print: their swatch is the print only
 
 photo = cv2.imread(SRC).astype(np.float32)
 H, W = photo.shape[:2]
@@ -85,12 +86,13 @@ def layer_at(rgb, alpha, w):
     return rgba
 
 
-def swatch(im, path):
-    """96 px: the print, with the plain fabric in the lower-right half (anti-aliased diagonal)."""
+def swatch(im, path, single=False):
+    """96 px: the print, with the plain fabric in the lower-right half (anti-aliased diagonal), or the
+    print only when the cushions behind are in it too."""
     take = lambda b: cv2.resize(im[b[1]:b[3], b[0]:b[2]].clip(0, 255).astype(np.uint8), (96, 96), interpolation=cv2.INTER_AREA if b[2] - b[0] >= 96 else cv2.INTER_CUBIC)
     p, q = take(SWATCH_PRINT).astype(np.float32), take(SWATCH_PLAIN).astype(np.float32)
     yy, xx = np.mgrid[0:384, 0:384]
-    t = cv2.resize(((xx + yy) > 384).astype(np.float32), (96, 96), interpolation=cv2.INTER_AREA)[..., None]
+    t = cv2.resize(((xx + yy) > 384).astype(np.float32), (96, 96), interpolation=cv2.INTER_AREA)[..., None] * (0 if single else 1)
     out = (p * (1 - t) + q * t).round().astype(np.uint8)
     Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB)).save(path, "WEBP", quality=85, method=6)
 
@@ -164,7 +166,7 @@ def build(look):
         path = f"{OUT}/cushions-{look}-{w}.webp"
         save_webp(rgba, path)
         print(f"   {w}: layer {rgba.shape[1]}x{rgba.shape[0]}, {os.path.getsize(path) / 1024:.1f} KB")
-    swatch(raw * gain, f"{OUT}/cushions-{look}-swatch.webp")
+    swatch(raw * gain, f"{OUT}/cushions-{look}-swatch.webp", look in SAME)
 
 
 looks = sys.argv[1:] or LOOKS

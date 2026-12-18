@@ -265,7 +265,7 @@ async function devtools(page) {
   smooth("category hover smooth", catTiming.over50 <= 1, `p95 ${catTiming.p95.toFixed(1)} ms, max ${catTiming.max.toFixed(1)} ms, frames >50ms: ${catTiming.over50}`);
 
   // Interactive room (Home 03): the client's room photo; the curtains (two looks) and the cushions
-  // (the client's own and two more, as layers over the photo) change.
+  // (the client's own and six more, as layers over the photo) change.
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1400);
@@ -275,7 +275,7 @@ async function devtools(page) {
   const photos = await room.locator("img.room-photo").evaluateAll((els) => els.map((e) => ({ look: e.dataset.look, ok: e.complete && e.naturalWidth > 0 })));
   ok("room is the photo (no drawing), one photo per curtain look, all load", svgs === 0 && photos.length === 2 && photos.every((p) => p.ok), JSON.stringify(photos));
   const layers = await room.locator("img.room-layer").evaluateAll((els) => els.map((e) => ({ look: e.dataset.layer, ok: e.complete && e.naturalWidth > 0, opacity: getComputedStyle(e).opacity })));
-  ok("one cushion layer per new look, all load, none shown at first", layers.length === 2 && layers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(layers));
+  ok("one cushion layer per new look, all load, none shown at first", layers.map((l) => l.look).join() === "abstract,jacobean,floral,kilim,lines,botanical" && layers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(layers));
   const spots = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => e.dataset.spot).join(", "));
   ok("tap points on the curtains and on the cushions", spots === "curtains, cushions", spots);
   const topLook = () => room.locator("img.room-photo").evaluateAll((els) => els.find((e) => e.style.zIndex === "2")?.dataset.look);
@@ -339,6 +339,16 @@ async function devtools(page) {
   await room.getByRole("button", { name: "Next item: Cushions" }).click();
   await page.waitForTimeout(1000);
   const byArrow = await openItem();
+  // Each of the client's other cushion designs: its swatch shows its layer and names it in the panel.
+  const picks = [];
+  for (const key of ["floral", "kilim", "lines", "botanical"]) {
+    await room.locator(`[data-element="cushions"] [role="radio"][data-look="${key}"]`).click();
+    await page.waitForTimeout(1200);
+    const name = await room.locator(`[data-element="cushions"] [role="radio"][data-look="${key}"]`).getAttribute("aria-label");
+    const shown = await room.locator('[data-element="cushions"] .look-panel-in').innerText();
+    picks.push({ key, top: await topLayer(), ok: shown.includes(`${name} cushions`) });
+  }
+  ok("each cushion swatch shows its own layer and names it", picks.every((p) => p.top === p.key && p.ok), JSON.stringify(picks));
   await room.locator('[role="radio"][data-look="mono"]').click();
   await page.waitForTimeout(300);
   const outClip = await room.locator("img.room-layer-out").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");

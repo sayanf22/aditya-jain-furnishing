@@ -28,11 +28,34 @@ REFS = {
         # The navy cushion behind it, between its left piping and the printed cushion.
         "plain": (72, 310, 240, 740),
     }),
+    "floral": ("B4224631-8DB1-41E0-98F7-3E02306F9C68", {
+        # The middle floral cushion, left of the plain grey cushion in front of it.
+        "print": (280, 560, 540, 860),
+        # The plain grey linen cushion in front, right-hand one, inside its face.
+        "plain": (600, 720, 860, 1000),
+    }),
+    "kilim": ("E3528B83-2726-4CED-8143-19030D7F9709", {
+        # The front right cushion of the row; every cushion in the photo is this print, so no plain one.
+        "print": (660, 720, 960, 980),
+    }),
+    "lines": ("IMG_6508", {
+        # The line-print cushion in front, inside its face (most of it, so the size of the shapes shows).
+        "print": (400, 1400, 2600, 3500),
+        # The kilim cushion behind it at the top of the photo, inside its face.
+        "plain": (1000, 20, 2800, 820),
+    }),
+    "botanical": ("IMG_6532", {
+        # Inside the cushion's face, most of it, so the size of the flowers shows. The photo shows this
+        # cushion on its own, so the plain beige cushions behind stay as they are.
+        "print": (269, 1075, 2688, 3405),
+    }),
 }
+looks = sys.argv[1:] or list(REFS)
 OUT.mkdir(parents=True, exist_ok=True)
 font = ImageFont.truetype("arial.ttf", 20)
 tiles = []
-for look, (photo, boxes) in REFS.items():
+for look in looks:
+    photo, boxes = REFS[look]
     with Image.open(SRC / f"{photo}.png") as im:
         full = im.convert("RGB")
     crops = {}
@@ -50,12 +73,12 @@ for look, (photo, boxes) in REFS.items():
     tile = Image.new("RGB", (900, 560), (32, 32, 32))
     tile.paste(marked, (0, 0))
     x = 400
-    for part in ("print", "plain"):
+    for part in crops:
         c = crops[part].copy()
-        c.thumbnail((380 if part == "print" else 100, 520))
+        c.thumbnail((300 if part == "print" else 160, 520))
         tile.paste(c, (x, 0))
         x += c.size[0] + 20
-    label = "  ".join(f"{p} {crops[p].size[0]}x{crops[p].size[1]}" for p in ("print", "plain"))
+    label = "  ".join(f"{p} {crops[p].size[0]}x{crops[p].size[1]}" for p in crops)
     ImageDraw.Draw(tile).text((4, 530), f"{look}  ({photo[:8]})  {label}", fill=(255, 255, 255), font=font)
     tiles.append(tile)
 sheet = Image.new("RGB", (900, 560 * len(tiles)), (32, 32, 32))
