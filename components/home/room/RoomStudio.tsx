@@ -2,9 +2,10 @@
 
 // Section 03 · Interactive home décor: the client's room photo (11 Dec 2026), in which the curtains
 // and the cushions can be changed.
-// - Curtains: each look is its own photo of the same room (public/demo/room/curtains-*, made by
-//   scripts/room/generate-curtains.mjs and build-room.mjs). The looks differ only in the curtains, so
-//   a new look is wiped in from the top over the old one and nothing else in the room moves.
+// - Curtains: the first look is the photo as it is. Each other look is a transparent layer over
+//   both panels (public/demo/room/curtains-*-layer-*, made by scripts/room/generate-curtains.mjs and
+//   build-room.mjs), so the page loads one photo and a small layer per look, a new look wipes in
+//   from the top over the old one and nothing else in the room moves.
 // - Cushions: at each end of the sofa a printed cushion stands in front of a plain one. A look
 //   re-covers the four together as the client's own photo of that design pairs them: a second
 //   fabric behind the print, the print on all four, or the plain beige kept behind it. Each look is
@@ -22,14 +23,16 @@ import { Words } from "../../Words";
 
 type Props = { room: RoomElement[]; whatsappBase: string | null };
 type Slug = "curtains" | "cushions";
-// `full` names the look in the panel and the enquiry when the swatch label is short; `layer`: the
-// look has a cushion layer (the client's own cushions are the photo itself).
+// `full` names the look in the panel and the enquiry when the short name is not enough; `layer`: the
+// look is a layer over the photo (the client's own curtains and cushions are the photo itself).
 type Look = { key: string; name: string; full?: string; layer?: boolean };
 
 // The names only describe the picture until the client gives the fabrics' real names.
 const CURTAINS: Look[] = [
   { key: "peach", name: "Peach sheer" },
-  { key: "sage", name: "Sage velvet" },
+  { key: "sage", name: "Sage velvet", layer: true },
+  // From here on, the client's own curtain fabrics (image_genaration/png/Curtains fabric/).
+  { key: "weave-beige", name: "Beige weave", full: "Beige textured weave", layer: true },
 ];
 const CUSHIONS: Look[] = [
   { key: "mono", name: "Black and white print", full: "Black and white print and plain beige" },
@@ -43,7 +46,7 @@ const CUSHIONS: Look[] = [
 ];
 // The items, in the panel's order, with their collection (used until the database names it).
 const ELEMENTS: { slug: Slug; name: string; collection: [string, string]; looks: Look[]; cols: string }[] = [
-  { slug: "curtains", name: "Curtains", collection: ["Curtains & Blinds", "curtains-blinds"], looks: CURTAINS, cols: "grid-cols-2" },
+  { slug: "curtains", name: "Curtains", collection: ["Curtains & Blinds", "curtains-blinds"], looks: CURTAINS, cols: "grid-cols-4" },
   { slug: "cushions", name: "Cushions", collection: ["Cushions", "cushions"], looks: CUSHIONS, cols: "grid-cols-4" },
 ];
 const at = (slug: Slug) => ELEMENTS.findIndex((e) => e.slug === slug);
@@ -52,8 +55,9 @@ const at = (slug: Slug) => ELEMENTS.findIndex((e) => e.slug === slug);
 const PW = 1672;
 const PH = 941;
 const WIDTHS = [640, 960, 1280, 1672];
-const photoFile = (key: string, w: number) => `/demo/room/curtains-${key}-${w}.webp`;
-const photoSet = (key: string) => WIDTHS.map((w) => `${photoFile(key, w)} ${w}w`).join(", ");
+// The client's photo as it is (with its peach curtains) is the room; every other look is a layer over it.
+const photoFile = (w: number) => `/demo/room/curtains-peach-${w}.webp`;
+const photoSet = WIDTHS.map((w) => `${photoFile(w)} ${w}w`).join(", ");
 // A box or point on the photo as a share of its width and height (the frame is the photo's 16:9).
 const box = ([x0, y0, x1, y1]: number[], w = PW, h = PH) => ({
   left: `${(x0 / w) * 100}%`,
@@ -81,13 +85,18 @@ const PANELS = [
   [727, 27, 840, 341],
 ].map((b) => box(b, 1280, 720));
 
-// Cushions: the box every cushion layer covers (LAYER in scripts/room/build-cushions.py), the two
-// pairs as tap areas (bounding box and outline from the client's cutout, grown 5 px:
-// .stock/room/cushion-taps.py), and the tap point in the middle of the right-hand printed cushion.
-const LAYER = [494, 440, 1174, 598];
-const LAYER_W = LAYER[2] - LAYER[0];
-const layerFile = (key: string, w: number) => `/demo/room/cushions-${key}-${w}.webp`;
-const layerSet = (key: string) => WIDTHS.map((w) => `${layerFile(key, w)} ${Math.round((LAYER_W * w) / PW)}w`).join(", ");
+// Each item's layers: the box on the photo every one of its layers covers (LAYER in
+// scripts/room/build-room.mjs and build-cushions.py), their files, how long a new one takes to wipe
+// in, and their stacking (the cushions sit in front of the curtains).
+const LAYERS: Record<Slug, { box: number[]; file: (key: string, w: number) => string; wipe: string; z: number }> = {
+  curtains: { box: [548, 16, 1126, 476], file: (key, w) => `/demo/room/curtains-${key}-layer-${w}.webp`, wipe: "1.1s", z: 1 },
+  cushions: { box: [494, 440, 1174, 598], file: (key, w) => `/demo/room/cushions-${key}-${w}.webp`, wipe: "0.9s", z: 3 },
+};
+const layerW = (slug: Slug) => LAYERS[slug].box[2] - LAYERS[slug].box[0];
+const layerSet = (slug: Slug, key: string) => WIDTHS.map((w) => `${LAYERS[slug].file(key, w)} ${Math.round((layerW(slug) * w) / PW)}w`).join(", ");
+
+// Cushions: the two pairs as tap areas (bounding box and outline from the client's cutout, grown
+// 5 px: .stock/room/cushion-taps.py), and the tap point in the middle of the right-hand printed cushion.
 const PAIRS = [
   {
     ...box([507, 453, 761, 585]),
@@ -191,62 +200,56 @@ export function RoomStudio({ room, whatsappBase }: Props) {
             {/* The room: 16:9 on every screen; on phones it uses the full width of the beige box. */}
             <div className="-mx-3 sm:mx-0" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
               <div ref={frame} className={`room-frame relative aspect-[16/9] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}>
-                {CURTAINS.map((l, i) => {
-                  const top = i === look.curtains;
-                  const visible = top || i === under.curtains;
-                  return (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={l.key}
-                      src={photoFile(l.key, PW)}
-                      srcSet={photoSet(l.key)}
-                      sizes={sizes()}
-                      alt={top ? alt : ""}
-                      aria-hidden={!top}
-                      width={PW}
-                      height={PH}
-                      loading="lazy"
-                      decoding="async"
-                      draggable={false}
-                      data-look={l.key}
-                      className={`room-photo ${top && under.curtains !== null ? "room-photo-in" : ""}`}
-                      style={{ opacity: visible ? 1 : 0, zIndex: top ? 2 : visible ? 1 : 0 }}
-                      onAnimationEnd={(e) => {
-                        if (top && e.animationName === "room-curtains-down") settle("curtains");
-                      }}
-                    />
-                  );
-                })}
+                {/* The client's photo as it is. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoFile(PW)}
+                  srcSet={photoSet}
+                  sizes={sizes()}
+                  alt={alt}
+                  width={PW}
+                  height={PH}
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  className="room-photo"
+                />
 
-                {/* The cushion layers. A new look is wiped in from the top like the curtains; going
-                    back to the client's own cushions wipes the old layer away from the top. */}
-                {CUSHIONS.map((l, i) => {
-                  if (!l.layer) return null;
-                  const top = i === look.cushions;
-                  const old = i === under.cushions;
-                  const leaving = old && !cushion.layer;
-                  return (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={l.key}
-                      src={layerFile(l.key, PW)}
-                      srcSet={layerSet(l.key)}
-                      sizes={sizes(LAYER_W / PW)}
-                      alt=""
-                      aria-hidden="true"
-                      width={LAYER_W}
-                      height={LAYER[3] - LAYER[1]}
-                      loading="lazy"
-                      decoding="async"
-                      draggable={false}
-                      data-layer={l.key}
-                      className={`room-layer ${top && under.cushions !== null ? "room-layer-in" : leaving ? "room-layer-out" : ""}`}
-                      style={{ ...box(LAYER), opacity: top || old ? 1 : 0, zIndex: top ? 4 : 3 }}
-                      onAnimationEnd={(e) => {
-                        if ((top && e.animationName === "room-layer-down") || (leaving && e.animationName === "room-layer-up")) settle("cushions");
-                      }}
-                    />
-                  );
+                {/* Each item's layers, the curtains behind the cushions. A new look wipes in from the
+                    top over the old one; going back to the client's own wipes the old layer away from the top. */}
+                {ELEMENTS.flatMap((el) => {
+                  const L = LAYERS[el.slug];
+                  const w = layerW(el.slug);
+                  const now = el.looks[look[el.slug]];
+                  return el.looks.map((l, i) => {
+                    if (!l.layer) return null;
+                    const top = i === look[el.slug];
+                    const old = i === under[el.slug];
+                    const leaving = old && !now.layer;
+                    return (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={`${el.slug}-${l.key}`}
+                        src={L.file(l.key, PW)}
+                        srcSet={layerSet(el.slug, l.key)}
+                        sizes={sizes(w / PW)}
+                        alt=""
+                        aria-hidden="true"
+                        width={w}
+                        height={L.box[3] - L.box[1]}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        data-item={el.slug}
+                        data-layer={l.key}
+                        className={`room-layer ${top && under[el.slug] !== null ? "room-layer-in" : leaving ? "room-layer-out" : ""}`}
+                        style={{ ...box(L.box), opacity: top || old ? 1 : 0, zIndex: top ? L.z + 1 : L.z, ["--wipe" as string]: L.wipe } as CSSProperties}
+                        onAnimationEnd={(e) => {
+                          if ((top && e.animationName === "room-layer-down") || (leaving && e.animationName === "room-layer-up")) settle(el.slug);
+                        }}
+                      />
+                    );
+                  });
                 })}
 
                 {/* Tap areas: the curtain panels and the two pairs of cushions; each shows that item's next look. */}

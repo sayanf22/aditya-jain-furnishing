@@ -618,23 +618,10 @@ address {
     opacity: 1;
   }
 }
-@keyframes room-curtains-down {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-.room-photo-in {
-  animation:
-    room-curtains-down 1.3s cubic-bezier(0.65, 0, 0.25, 1) both,
-    room-photo-fade 0.45s ease-out both;
-}
-/* The cushion looks: a transparent image over the four cushions, above the
-   curtain photos. A new look wipes down over the old one in the curtains'
-   way (shorter, as the cushions are a short strip of the photo); going back
-   to the client's own cushions wipes the old layer away from the top. */
+/* The curtain and cushion looks: transparent images over the photo, each
+   over its own item. A new look wipes down over the old one in --wipe (set
+   per item: the curtains are taller than the strip of cushions); going back
+   to the client's own wipes the old layer away from the top. */
 .room-layer {
   position: absolute;
   max-width: none;
@@ -658,11 +645,11 @@ address {
 }
 .room-layer-in {
   animation:
-    room-layer-down 0.9s cubic-bezier(0.65, 0, 0.25, 1) both,
+    room-layer-down var(--wipe, 0.9s) cubic-bezier(0.65, 0, 0.25, 1) both,
     room-photo-fade 0.35s ease-out both;
 }
 .room-layer-out {
-  animation: room-layer-up 0.9s cubic-bezier(0.65, 0, 0.25, 1) both;
+  animation: room-layer-up var(--wipe, 0.9s) cubic-bezier(0.65, 0, 0.25, 1) both;
 }
 /* The curtain panels and the cushions: invisible tap areas over the photo (no outline, tint or tap
    flash, so nothing is drawn over them). Keyboard users have the tap points and the fabric lists. */
@@ -1404,7 +1391,6 @@ address {
   .marquee-track,
   .product-in,
   .spot-ring,
-  .room-photo-in,
   .page-hero-media,
   .page-hero-text,
   .img-parallax {
