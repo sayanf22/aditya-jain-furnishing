@@ -31,9 +31,10 @@ const RAW = ".stock/room";
 const OUT = "public/demo/room";
 // The looks on the site, in order, and how much window light each takes (chosen from previews
 // at 0.4–0.8 against the original: sage 0.75 matches its glow without washing the green out;
-// the pale weave 0.7, as 0.8 starts to flatten its inner edges towards white).
-const LOOKS = ["peach", "sage", "weave-beige"]; // peach: the client's photo as it is
-const LIGHT = { sage: 0.75, "weave-beige": 0.7 };
+// the pale weave 0.7, as 0.8 starts to flatten its inner edges towards white; the grey-green weave
+// 0.7, as at 0.8 the right panel's inner edge turns pale).
+const LOOKS = ["peach", "sage", "weave-beige", "weave-green"]; // peach: the client's photo as it is
+const LIGHT = { sage: 0.75, "weave-beige": 0.7, "weave-green": 0.7 };
 // x0, y0, x1, y1 in the photo: the box every curtain layer covers (LAYER_CURTAINS in RoomStudio.tsx).
 // The mask (the panels, a margin and its soft edge) must end inside it; checked below.
 const LAYER = [548, 16, 1126, 476];

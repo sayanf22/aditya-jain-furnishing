@@ -33,6 +33,7 @@ const CURTAINS: Look[] = [
   { key: "sage", name: "Sage velvet", layer: true },
   // From here on, the client's own curtain fabrics (image_genaration/png/Curtains fabric/).
   { key: "weave-beige", name: "Beige weave", full: "Beige textured weave", layer: true },
+  { key: "weave-green", name: "Grey-green weave", full: "Grey-green fine weave", layer: true },
 ];
 const CUSHIONS: Look[] = [
   { key: "mono", name: "Black and white print", full: "Black and white print and plain beige" },

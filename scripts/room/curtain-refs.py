@@ -5,17 +5,23 @@
 #
 #   python scripts/room/curtain-refs.py [look ...]  -> .stock/room/curtains/ref-<look>.png
 #                                                     .stock/room/curtains/refs-sheet.jpg (review)
+#
+# A photo taken under the showroom's warm light can be white-balanced on a white part of the sample
+# book: (box, strength) removes that share of the white's colour cast from the crop.
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 SRC = Path("image_genaration/png/Curtains fabric")
 OUT = Path(".stock/room/curtains")
-# look: photo, (left, top, right, bottom) in the PNG's own pixels
+# look: photo, (left, top, right, bottom) in the PNG's own pixels[, white balance]
 REFS = {
     # Below the roll at the top of the sample, above the book's bottom edge.
     "weave-beige": ("Bocule (1)", (600, 1600, 3400, 4400)),
-    "weave-green": ("Bocule", (300, 1300, 2700, 3700)),
+    # The book's white edge at the top left reads R119 G107 B104, so the crop (R119 G117 B113) looks
+    # neutral grey, while beside the warm edge the fabric reads sea-green grey.
+    "weave-green": ("Bocule", (300, 1300, 2700, 3700), ((60, 100, 300, 500), 0.7)),
     # Right of the darker fabric along the left edge.
     "jacquard-blue": ("Jacquard (1)", (800, 400, 2900, 3800)),
     # Right of the fabric along the left edge, above the label at the bottom left.
@@ -32,10 +38,15 @@ OUT.mkdir(parents=True, exist_ok=True)
 font = ImageFont.truetype("arial.ttf", 20)
 tiles = []
 for look in looks:
-    photo, box = REFS[look]
+    photo, box, *balance = REFS[look]
     with Image.open(SRC / f"{photo}.png") as im:
         full = im.convert("RGB")
     ref = full.crop(box)
+    if balance:
+        white, strength = balance[0]
+        m = np.array(ImageStat.Stat(full.crop(white)).mean)
+        gain = 1 + strength * (m.mean() / m - 1)
+        ref = Image.fromarray(np.clip(np.asarray(ref).astype(float) * gain, 0, 255).round().astype("uint8"))
     ref.thumbnail((1024, 1024), Image.LANCZOS)
     ref.save(OUT / f"ref-{look}.png")
     # Review tile: the whole photo with the crop marked, then the crop.

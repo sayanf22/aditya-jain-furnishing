@@ -276,7 +276,7 @@ async function devtools(page) {
   ok("room is the photo (no drawing), one photo, it loads", svgs === 0 && photos.length === 1 && photos.every((p) => p.ok), JSON.stringify(photos));
   const layersOf = (item) => room.locator(`img.room-layer[data-item="${item}"]`).evaluateAll((els) => els.map((e) => ({ look: e.dataset.layer, ok: e.complete && e.naturalWidth > 0, opacity: getComputedStyle(e).opacity })));
   const curtainLayers = await layersOf("curtains");
-  ok("one curtain layer per new look, all load, none shown at first", curtainLayers.map((l) => l.look).join() === "sage,weave-beige" && curtainLayers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(curtainLayers));
+  ok("one curtain layer per new look, all load, none shown at first", curtainLayers.map((l) => l.look).join() === "sage,weave-beige,weave-green" && curtainLayers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(curtainLayers));
   const layers = await layersOf("cushions");
   ok("one cushion layer per new look, all load, none shown at first", layers.map((l) => l.look).join() === "abstract,jacobean,floral,kilim,lines,botanical" && layers.every((l) => l.ok && l.opacity === "0"), JSON.stringify(layers));
   const spots = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => e.dataset.spot).join(", "));
@@ -319,7 +319,7 @@ async function devtools(page) {
   // Each of the client's curtain fabrics: its swatch shows its layer and names it in the panel; then
   // back to the client's own curtains.
   const curtainPicks = [];
-  for (const key of ["weave-beige"]) {
+  for (const key of ["weave-beige", "weave-green"]) {
     const sw = room.locator(`[data-element="curtains"] [role="radio"][data-look="${key}"]`);
     await sw.click();
     await page.waitForTimeout(1500);
