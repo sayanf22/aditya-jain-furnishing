@@ -1,0 +1,32 @@
+# The curtains: both panels, edited in the whole photo (generate-curtains.mjs), built by build-layers.py.
+# Light, sharpening and swatch as build-room.mjs had them, so the approved looks keep their look.
+REQUEST = "photo"
+SRC_DIR = ".stock/room"
+ORIG = "peach"
+LOOKS = ["sage", "weave-beige", "weave-green"]
+# Window light, picked from previews at 0.4-0.8: sage 0.75 matches its glow without washing the green out;
+# the pale weave 0.7, as 0.8 flattens its inner edges towards white; the grey-green weave 0.7, as at 0.8
+# the right panel's inner edge turns pale.
+LIGHT = {"sage": 0.75, "weave-beige": 0.7, "weave-green": 0.7}
+BROAD = "blur16"
+SHARPEN = 0.45
+RING = False  # build-room.mjs never matched exposure; the approved looks stay as they are
+# sharp WebP options for the look layers: q92 with sharp RGB->YUV keeps every curtain look within p99 8
+# of its final (q88: the grey-green weave p99 12).
+ENCODE = {"quality": 92, "smartSubsample": True}
+SWATCH = (614, 157, 708, 251)  # build-room.mjs: (470 sx, 120 sy) and 72 s1, the left panel's lit middle
+PROFILE = {"cols": [(577, 60, 726, 400), (950, 60, 1097, 400)]}  # curtain-checks.py
+# Outer and inner edges of both panels, the heading under the rod, the hems behind the sofa (curtain-checks.py).
+EDGES = [(552, 120, 612, 170), (695, 120, 755, 170), (920, 120, 980, 170), (1068, 120, 1128, 170), (600, 22, 660, 72), (1000, 22, 1060, 72),
+         (560, 410, 620, 460), (1050, 410, 1110, 460), (700, 380, 760, 430), (920, 380, 980, 430)]
+# look: (folder/file under image_genaration/png, crop box in its own pixels[, (white box, strength)]), as curtain-refs.py.
+REFS = {
+    "weave-beige": ("Curtains fabric/Bocule (1)", (600, 1600, 3400, 4400)),
+    "weave-green": ("Curtains fabric/Bocule", (300, 1300, 2700, 3700), ((60, 100, 300, 500), 0.7)),
+    "jacquard-blue": ("Curtains fabric/Jacquard (1)", (800, 400, 2900, 3800)),
+    "jacquard-taupe": ("Curtains fabric/Jacquard", (500, 400, 2900, 3400)),
+    "crosshatch-grey": ("Curtains fabric/Polyester (1)", (300, 400, 2600, 3200)),
+    "arcs-beige": ("Curtains fabric/Polyester", (100, 200, 2900, 3800)),
+    "velvet-fuchsia": ("Curtains fabric/Velvet (1)", (1300, 1500, 2900, 4500)),
+    "velvet-green": ("Curtains fabric/Velvet", (1500, 1700, 3200, 3900)),
+}

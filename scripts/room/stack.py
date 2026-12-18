@@ -1,0 +1,526 @@
+# The interactive room's depth stack: the client's room photo (intaractive_home/image.png, 1672x941) split once
+# into objects in depth order, with a soft coverage (alpha) in a 2 px band at every boundary that touches an item.
+# Method: the "room-photo-edits" Kiro skill, extended for items that change together (plan D2 of
+# .agents/tasks/room-all-materials/plan.md).
+#   - Objects, back to front (DEPTH): floor, wall, back (skirting, window), rug, curtains, sofa (upholstery only),
+#     cushions, ottoman (top rim and sides), front (rod, plant and tables, lamp, pot plant, sofa legs, tray group).
+#   - Labels: wall above the skirting line, floor below it; then every other object painted in depth order from
+#     hand-traced outlines (photo px, read off 3x gridded crops: .stock/room/stack/grid-multi.py), each refined by its
+#     own GrabCut at 2x within GC_BAND of the trace, as cushion-mask.py does. The cushions are cushions-mask.png.
+#     The plant, the pot plant, the lamp, the rod and the side tables stand in front of a wallpaper printed with
+#     leaves, so above the skirting their GrabCut is seeded from a helper image with only the wallpaper repainted
+#     magenta (key-wall.mjs), aligned to the photo, in a KEY_BAND band; GrabCut still runs on the photo.
+#   - Bands: pixels within BAND px of a boundary between two labels, one of them an item. The later object in DEPTH
+#     is the front, the earlier the back. alpha = the front's coverage (guided filter at 2x, guide = the grey photo).
+#     B = the back's colour filled in from its clean pixels, F = the front's: where alpha >= 0.1,
+#     F = (I - (1 - alpha) B) / alpha; below 0.1, F is filled in from the front's clean pixels and B is solved
+#     instead, B = (I - alpha F) / (1 - alpha), so the stack rebuilds the photo exactly at every alpha.
+#   - Edge layer of an object: B (opaque) where it is the back, F at alpha where it is the front. The page draws the
+#     photo, then per object in depth order its look layer (an item showing a new look) or else its edge layer (when
+#     any item shows a new look). Every band then shows alpha*F + (1 - alpha)*B for the current looks.
+#
+#   python scripts/room/stack.py
+#   -> scripts/room/stack/labels.png (object index), alpha.png (front coverage in bands, 255 elsewhere),
+#      back.png and front.png (back / front index in bands, 255 elsewhere)
+#      public/demo/room/edges/<id>-<640|960|1280|1672>.webp (lossless), components/home/room/layers.json
+#      .stock/room/stack/matte-<id>.png (3x checks: photo | label edge | coverage), labels-view.png
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, ".stock/pylib")
+import cv2
+import numpy as np
+from PIL import Image
+
+SRC = "intaractive_home/image.png"
+KEY = ".stock/room/stack/raw-key-wall.png"
+CUSHION_MASK = "scripts/room/cushions-mask.png"
+OUT = "scripts/room/stack"
+EDGES = "public/demo/room/edges"
+JSON_OUT = "components/home/room/layers.json"
+CHECK = ".stock/room/stack"
+WIDTHS = [640, 960, 1280, 1672]
+S = 2  # working scale for GrabCut and the guided filter
+BAND = 2  # photo px either side of a boundary
+GC_BAND = 6  # photo px either side of a trace that GrabCut may move the edge within
+KEY_BAND = 16  # the same for the key-seeded parts
+KEY_TOL = 3  # ...whose edge stays within this many photo px of the key's edge
+SKIRT_TOP = 634  # the skirting's top edge (photo row): the key seeds apply above it
+MAGENTA = 90  # RGB distance to (255, 0, 255) under which a key pixel is wallpaper
+
+DEPTH = [("floor", "fixed"), ("wall", "item"), ("back", "fixed"), ("rug", "item"), ("curtains", "item"), ("sofa", "item"), ("cushions", "item"), ("ottoman", "item"), ("front", "fixed")]
+IDX = {n: i for i, (n, _) in enumerate(DEPTH)}
+ITEM = np.array([k == "item" for _, k in DEPTH])
+N = len(DEPTH)
+
+
+def ellipse(cx, cy, a, b, n=48, t0=0.0, t1=2 * np.pi):
+    return [(cx + a * np.cos(t), cy + b * np.sin(t)) for t in np.linspace(t0, t1, n, endpoint=False)]
+
+
+def ottoman():
+    """Top rim (the back half of the top ellipse), straight sides, the front half of the bottom ellipse."""
+    cx, a = 834.0, 192.0
+    u = np.linspace(-1, 1, 41)
+    top = [(cx + a * v, 715 - 48 * np.sqrt(max(0.0, 1 - v * v))) for v in u]
+    bottom = [(cx + a * v, 815 + 47 * np.sqrt(max(0.0, 1 - v * v))) for v in u[::-1]]
+    return top + bottom
+
+
+# Hand-traced outlines, photo px (1672x941), read off 3x gridded crops.
+# Curtain panels: panels.mjs scaled to the photo is a box with a margin (left 577-726, right 949-1097, y 35-445);
+# the panels' own edges, read off 3x crops, sit 3-9 px inside it.
+CURTAINS = {"left": [(580.5, 33), (720, 33), (720, 447), (580.5, 447)], "right": [(957, 33), (1088.5, 33), (1088.5, 447), (957, 447)]}
+SOFA = [(537, 460), (538, 450), (542, 445), (550, 443), (650, 442), (750, 442), (825, 443), (832, 446), (836, 451), (840, 446), (847, 443), (950, 442), (1050, 442),
+        (1122, 443), (1128, 446), (1131, 452), (1132, 470), (1133, 500), (1180, 501), (1206, 504), (1214, 509), (1218, 517), (1219, 560), (1219, 640), (1218, 672),
+        (1214, 679), (1205, 681), (500, 681), (460, 681), (452, 679), (448, 672), (447.5, 640), (447.5, 530), (449, 518), (454, 511), (463, 506), (480, 502), (510, 500), (536, 500)]
+RUG = [(250, 681.5), (1421, 681.5), (1666, 902), (1664, 911.5), (8, 911.5), (5, 902)]
+FLOWERS = [(752, 615), (756, 603), (765, 594), (777, 586), (790, 580), (805, 579), (818, 581), (832, 587), (845, 594), (856, 603), (864, 614), (866, 624), (862, 634), (852, 643),
+           (843, 648), (846, 660), (845, 675), (840, 688), (832, 697), (815, 700), (795, 699), (781, 692), (774, 680), (772, 665), (776, 652), (770, 647), (760, 640), (754, 630)]
+TRAY = [ellipse(836.5, 690, 102, 28.5, 64), [(861, 646), (865, 642), (897, 642), (901, 646), (901, 684), (861, 684)], [(822, 673), (914, 673), (914, 703), (822, 703)]]
+LEGS_LEFT = [[(367, 586), (381, 586), (359, 684), (347, 684)], [(388, 586), (403, 586), (402, 691), (390, 691)], [(419, 586), (433, 586), (446, 683), (434, 683)], [(403, 586), (414, 586), (413, 668), (404, 668)]]
+LEGS_RIGHT = [[(1229, 586), (1243, 586), (1251, 690), (1239, 690)], [(1251, 586), (1261, 586), (1261, 672), (1252, 672)], [(1268, 586), (1282, 586), (1300, 686), (1288, 686)]]
+PRINTED_LEAF = [(314, 285), (318, 281), (323, 278.5), (330, 278), (336, 279.5), (342, 283), (347, 287), (351, 291), (353, 294.5), (350, 296.5), (345, 296.5),
+                (338, 295), (330, 293), (323, 291), (316, 289)]
+SHADE = [(1196.5, 317.8), (1268.2, 317.8), (1279.8, 376.2), (1185.5, 376.2)]
+# Above and right of the pot plant's grass, right of the lamp pole: the print (a sage leaf and a dark stem), which
+# the key's fringe and GrabCut took in. The grass top is read off the photo's columns (blue drops under 70).
+POT_TOP = [(1237.5, 462), (1300, 462), (1300, 512), (1278, 512), (1277, 500), (1274, 494), (1268, 491.5), (1262, 489), (1254, 487.5), (1237.5, 487)]
+DARK = 120  # max channel: the rod is about 20, the wallpaper and the curtain heading about 215
+
+# Parts per object, painted in this order. A key part has an envelope (env) inside which the key's non-wallpaper
+# pixels above the skirting are the trace; below the skirting its trace is `below`.
+PARTS = {
+    # The skirting's top is a straight line at y 634.85 all along (the step in the column medians from wallpaper
+    # to the skirting's lip: row 634 is about 15% skirting); GrabCut wanders into the print there, so no GrabCut.
+    "back": [{"name": "skirting", "nogc": True, "polys": [[(0, SKIRT_TOP + 1), (1672, SKIRT_TOP + 1), (1672, 663.5), (0, 663.5)]]},
+             {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]]}],
+    "rug": [{"name": "rug", "polys": [RUG]}],
+    "curtains": [{"name": "left", "polys": [CURTAINS["left"]]}, {"name": "right", "polys": [CURTAINS["right"]]}],
+    "sofa": [{"name": "sofa", "polys": [SOFA]}],
+    "ottoman": [{"name": "ottoman", "polys": [ottoman()]}],
+    "front": [
+        # The rod, rings and finials are black on a light ground: the cut is narrowed to the pixels darker than
+        # half way (max channel < DARK), with the finials' highlights filled in.
+        # Between the panels there are no rings, and the rod ends at y 37.5 (a dark print stem touches it there).
+        {"name": "rod", "key": True, "dark": True, "env": [[(566, 21), (1101, 21), (1101, 41), (566, 41)]],
+         # Over x 620-658 dark red and green print touches the rod's top (y 29): the rod starts at y 28.5 there.
+         "clip": [[(560, 15), (620, 15), (620, 47), (560, 47)], [(620, 28.5), (658, 28.5), (658, 47), (620, 47)], [(658, 15), (722, 15), (722, 47), (658, 47)],
+                  [(722, 15), (955, 15), (955, 37.5), (722, 37.5)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]]},
+        # A printed leaf (cream outline, on the print's branch) lies over the plant's upper-left leaf: it stays wall.
+        {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF]},
+        {"name": "left-table", "key": True, "env": [[(332, 560), (447, 560), (447, SKIRT_TOP), (332, SKIRT_TOP)]], "below": LEGS_LEFT},
+        # The shade is cream on the peach print, too close for the key's edge: it is the trapezoid measured off the
+        # photo's B-R and B profiles; below it the cut keeps only the pole and its fitting.
+        {"name": "lamp", "key": True, "env": [[(1180, 310), (1286, 310), (1286, 385), (1247, 385), (1247, 497), (1221, 497), (1221, 385), (1180, 385)]],
+         "clip": [SHADE, [(1216, 376), (1250, 376), (1250, 500), (1216, 500)]], "exclude": [POT_TOP], "add": [SHADE]},
+        {"name": "pot-plant", "key": True, "env": [[(1200, 474), (1293, 474), (1293, 574), (1220, 574), (1220, 517), (1215, 509), (1200, 504)]],
+         "exclude": [POT_TOP]},
+        {"name": "right-table", "key": True, "env": [[(1219, 558), (1318, 558), (1318, SKIRT_TOP), (1219, SKIRT_TOP)]], "below": LEGS_RIGHT},
+        {"name": "sofa-legs", "polys": [[(465, 679), (491, 679), (491, 698), (465, 698)], [(1176, 679), (1202, 679), (1202, 698), (1176, 698)]]},
+        {"name": "flowers", "polys": [FLOWERS]},
+        {"name": "tray", "polys": TRAY},
+    ],
+}
+WINDOW_BOX = (719, 73, 957, 428)
+
+photo8 = cv2.imread(SRC)
+H, W = photo8.shape[:2]
+assert (W, H) == (1672, 941), (W, H)
+photo = photo8.astype(np.float32)
+P2 = cv2.resize(photo8, (W * S, H * S), interpolation=cv2.INTER_LANCZOS4)
+disk = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+dil = lambda m, r: cv2.dilate(m.astype(np.uint8), disk(r)) > 0 if r > 0 else m.astype(bool)
+ero = lambda m, r: cv2.erode(m.astype(np.uint8), disk(r)) > 0 if r > 0 else m.astype(bool)
+
+# Curtain seeds against panels.mjs.
+panels = [list(map(float, m)) for m in re.findall(r"\[\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\s*\]", open("scripts/room/panels.mjs").read())]
+for (x0, y0, x1, y1), (name, poly) in zip(panels, CURTAINS.items()):
+    px = [round(x0 * W / 1280), round(y0 * H / 720), round(x1 * W / 1280), round(y1 * H / 720)]
+    print(f"curtain {name}: panels.mjs scaled {px}, traced {poly[0][0]:.0f}-{poly[1][0]:.0f} x {poly[0][1]:.0f}-{poly[2][1]:.0f}")
+
+# The key: the photo with only the wallpaper magenta, aligned to the photo by ECC translation on the rest.
+key = cv2.resize(cv2.imread(KEY), (W, H), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
+mag = lambda im: np.sqrt(((im - np.float32([255, 0, 255])) ** 2).sum(2))  # BGR, magenta is symmetric
+grey = lambda im: cv2.GaussianBlur(cv2.cvtColor(im.astype(np.float32), cv2.COLOR_BGR2GRAY), (0, 0), 1.0)
+win = (ero(mag(key) >= MAGENTA, 6) & (np.arange(H)[:, None] < SKIRT_TOP)).astype(np.uint8) * 255
+warp = np.eye(2, 3, dtype=np.float32)
+_, warp = cv2.findTransformECC(grey(photo), grey(key), warp, cv2.MOTION_TRANSLATION, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6), win, 1)
+print(f"key-wall shift (photo px): {warp[0, 2]:+.2f}, {warp[1, 2]:+.2f}")
+key = cv2.warpAffine(key, warp, (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+keyfg2 = mag(cv2.resize(key, (W * S, H * S), interpolation=cv2.INTER_LINEAR)) >= MAGENTA
+print(f"key: {100 * (mag(key) < MAGENTA)[:SKIRT_TOP].mean():.1f}% of the rows above the skirting read as wallpaper")
+
+
+def fill_polys(polys, box):
+    x0, y0, x1, y1 = box
+    m = np.zeros(((y1 - y0) * S, (x1 - x0) * S), np.uint8)
+    for p in polys:
+        cv2.fillPoly(m, [np.array([((x - x0) * S, (y - y0) * S) for x, y in p]).round().astype(np.int32)], 1, cv2.LINE_8)
+    return m > 0
+
+
+def bbox_of(polys, pad):
+    pts = np.array([q for p in polys for q in p], np.float32)
+    return (max(0, int(pts[:, 0].min()) - pad), max(0, int(pts[:, 1].min()) - pad), min(W, int(np.ceil(pts[:, 0].max())) + pad), min(H, int(np.ceil(pts[:, 1].max())) + pad))
+
+
+def grabcut(crop, gc):
+    bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
+    cv2.grabCut(crop, gc, None, bgd, fgd, 8, cv2.GC_INIT_WITH_MASK)
+    return (gc == cv2.GC_FGD) | (gc == cv2.GC_PR_FGD)
+
+
+def keep_traced(fg, trace):
+    """The components of fg that lie mostly on the trace (drops specks GrabCut takes from the surroundings)."""
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(fg.astype(np.uint8), connectivity=8)
+    keep = np.zeros(n, bool)
+    for i in range(1, n):
+        comp = lab == i
+        keep[i] = stats[i, cv2.CC_STAT_AREA] >= 8 and (comp & trace).sum() >= 0.3 * stats[i, cv2.CC_STAT_AREA]
+    return keep[lab]
+
+
+def fill_holes(m):
+    """m with every region it encloses filled (flood fill of the background from the border)."""
+    pad = np.pad(~m, 1, constant_values=True).astype(np.uint8)
+    ff = np.zeros((pad.shape[0] + 2, pad.shape[1] + 2), np.uint8)
+    cv2.floodFill(pad, ff, (0, 0), 2)
+    return m | (pad[1:-1, 1:-1] == 1)
+
+
+def cut_part(part):
+    """The part's mask at 2x over the whole photo."""
+    if part.get("key"):
+        polys = part["env"] + part.get("below", [])
+        box = bbox_of(polys, KEY_BAND + 8)
+        x0, y0, x1, y1 = box
+        env = fill_polys(part["env"], box)
+        below = fill_polys(part.get("below", []), box) if part.get("below") else np.zeros_like(env)
+        above = (np.arange(y0 * S, y1 * S) < SKIRT_TOP * S)[:, None] & np.ones_like(env)
+        kf = keyfg2[y0 * S:y1 * S, x0 * S:x1 * S]
+        trace = ((env & kf & above) | (below & ~above))
+        trace = cv2.morphologyEx(trace.astype(np.uint8), cv2.MORPH_OPEN, disk(1)) > 0
+        outer = np.where(above, dil(trace, KEY_BAND * S), dil(trace, GC_BAND * S))
+        inner = np.where(above, ero(trace, KEY_BAND * S), ero(trace, GC_BAND * S))
+        seed = np.where(above, kf & env, below)
+        gc = np.full(env.shape, cv2.GC_BGD, np.uint8)
+        gc[outer] = cv2.GC_PR_BGD
+        gc[outer & seed] = cv2.GC_PR_FGD
+        gc[inner] = cv2.GC_FGD
+        fg = grabcut(P2[y0 * S:y1 * S, x0 * S:x1 * S], gc)
+        # Above the skirting the edge stays within KEY_TOL of the key's edge.
+        fg = np.where(above, (fg & dil(trace, KEY_TOL * S)) | ero(trace, KEY_TOL * S), fg)
+    else:
+        polys = part["polys"]
+        box = bbox_of(polys, GC_BAND + 8)
+        x0, y0, x1, y1 = box
+        trace = fill_polys(polys, box)
+        if part.get("nogc"):
+            fg = trace.copy()
+        else:
+            gc = np.full(trace.shape, cv2.GC_BGD, np.uint8)
+            gc[dil(trace, GC_BAND * S)] = cv2.GC_PR_BGD
+            gc[trace] = cv2.GC_PR_FGD
+            gc[ero(trace, GC_BAND * S)] = cv2.GC_FGD
+            fg = grabcut(P2[y0 * S:y1 * S, x0 * S:x1 * S], gc)
+    fg = keep_traced(fg, trace)
+    if part.get("dark"):
+        fg = fill_holes(fg & (P2[y0 * S:y1 * S, x0 * S:x1 * S].max(2) < DARK))
+        fg = keep_traced(fg, trace)
+    if part.get("clip"):
+        fg &= fill_polys(part["clip"], box)
+    if part.get("exclude"):
+        fg &= ~fill_polys(part["exclude"], box)
+    if part.get("add"):
+        fg |= fill_polys(part["add"], box)
+    moved = int((fg ^ trace).sum() / S / S)
+    print(f"  {part['name']:12} {int(fg.sum() / S / S):7d} px, {moved} px moved from the trace")
+    full = np.zeros((H * S, W * S), bool)
+    full[y0 * S:y1 * S, x0 * S:x1 * S] = fg
+    return full
+
+
+# Labels at 2x: wall above the middle of the skirting, floor below; then the objects in depth order.
+# --reuse <names>: keep the earlier cut (.stock/room/stack/L2.png) of every part except the named ones.
+CACHE = f"{CHECK}/L2.png"
+redo = set(sys.argv[sys.argv.index("--reuse") + 1:]) if "--reuse" in sys.argv else None
+cached = cv2.imread(CACHE, cv2.IMREAD_GRAYSCALE) if redo is not None else None
+L2 = np.full((H * S, W * S), IDX["floor"], np.uint8)
+L2[: round(649 * S)] = IDX["wall"]
+for name, _ in DEPTH:
+    if name == "cushions":
+        cm = cv2.resize(cv2.imread(CUSHION_MASK, cv2.IMREAD_GRAYSCALE), (W * S, H * S), interpolation=cv2.INTER_LINEAR) > 127
+        L2[cm] = IDX["cushions"]
+    elif name in PARTS:
+        print(name)
+        for part in PARTS[name]:
+            if cached is not None and part["name"] not in redo:
+                mask = np.unpackbits(np.load(f"{CHECK}/part-{part['name']}.npy"))[: H * S * W * S].reshape(H * S, W * S) > 0
+            else:
+                mask = cut_part(part)
+                np.save(f"{CHECK}/part-{part['name']}.npy", np.packbits(mask))
+            L2[mask] = IDX[name]
+
+
+def drop_specks(L, min_area):
+    """Every 4-connected piece of a label under min_area px takes the label of the nearest pixel outside such pieces."""
+    unknown = np.zeros(L.shape, bool)
+    for k in range(N):
+        _, lab, stats, _ = cv2.connectedComponentsWithStats((L == k).astype(np.uint8), connectivity=4)
+        small = np.nonzero(stats[:, cv2.CC_STAT_AREA] < min_area)[0]
+        small = small[small > 0]
+        if len(small):
+            unknown |= np.isin(lab, small)
+    if not unknown.any():
+        return L, 0
+    _, near = cv2.distanceTransformWithLabels(unknown.astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    val = np.zeros(near.max() + 1, np.uint8)
+    val[near[~unknown]] = L[~unknown]
+    return val[near], int(unknown.sum())
+
+
+L2, specks = drop_specks(L2, 6 * S * S)
+print(f"specks under 6 px given to their surroundings: {specks / S / S:.0f} px")
+cv2.imwrite(CACHE, L2)
+
+# Labels at 1x: the majority of each 2x2 block (ties go to the object further forward).
+blocks = L2.reshape(H, S, W, S)
+counts = np.stack([(blocks == k).sum((1, 3)) for k in range(N)], 0).astype(np.float32)
+labels = np.argmax(counts + np.arange(N, dtype=np.float32)[:, None, None] * 1e-3, 0).astype(np.uint8)
+
+# Bands: each pixel's nearest other label within BAND px, if the pair has an item in it.
+dist = np.stack([cv2.distanceTransform((labels != k).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) for k in range(N)], 0)
+own = labels[None] == np.arange(N)[:, None, None]
+eligible = ITEM[:, None, None] | ITEM[labels][None]
+d = np.where(own | ~eligible, np.inf, dist) - np.arange(N, dtype=np.float32)[:, None, None] * 1e-3
+other = np.argmin(d, 0).astype(np.uint8)
+band = np.take_along_axis(d, other[None].astype(np.int64), 0)[0] <= BAND + 0.01
+front = np.where(band, np.maximum(labels, other), 255).astype(np.uint8)
+back = np.where(band, np.minimum(labels, other), 255).astype(np.uint8)
+
+
+def boxf(x, r):
+    return cv2.boxFilter(x, -1, (2 * r + 1, 2 * r + 1), normalize=True, borderType=cv2.BORDER_REFLECT)
+
+
+def guided(I, p, r=4, eps=1e-3):
+    mI, mp = boxf(I, r), boxf(p, r)
+    a = (boxf(I * p, r) - mI * mp) / (boxf(I * I, r) - mI * mI + eps)
+    b = mp - a * mI
+    return boxf(a, r) * I + boxf(b, r)
+
+
+guide = cv2.cvtColor(P2, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
+alpha = np.ones((H, W), np.float32)
+for f in np.unique(front[band]):
+    q = guided(guide, (L2 == f).astype(np.float32))
+    q = np.clip(cv2.resize(q, (W, H), interpolation=cv2.INTER_AREA), 0, 1)
+    sel = band & (front == f)
+    alpha[sel] = q[sel]
+a8 = np.where(band, np.round(alpha * 255), 255).astype(np.uint8)
+a = a8.astype(np.float32) / 255
+
+
+def fill_from(clean, target, sigmas=(2.5, 5, 10, 20)):
+    """Normalized Gaussian convolution of the photo over `clean`, at the `target` pixels (widened where thin)."""
+    ys, xs = np.nonzero(target)
+    m = int(3 * sigmas[-1])
+    y0, y1, x0, x1 = max(0, ys.min() - m), min(H, ys.max() + m + 1), max(0, xs.min() - m), min(W, xs.max() + m + 1)
+    w = clean[y0:y1, x0:x1].astype(np.float32)
+    im = photo[y0:y1, x0:x1]
+    out = np.zeros(im.shape, np.float32)
+    done = np.zeros(w.shape, bool)
+    for s in sigmas:
+        num = cv2.GaussianBlur(im * w[..., None], (0, 0), s)
+        den = cv2.GaussianBlur(w, (0, 0), s)
+        ok = ~done & (den >= (0.05 if s != sigmas[-1] else 1e-6))
+        out[ok] = num[ok] / den[ok, None]
+        done |= ok
+    full = np.zeros((H, W, 3), np.float32)
+    full[y0:y1, x0:x1] = out
+    return full
+
+
+# B and F per band pixel.
+Bf = np.zeros((H, W, 3), np.float32)
+Ff = np.zeros((H, W, 3), np.float32)
+for k in range(N):
+    clean = (labels == k) & (dist[k] == 0) & (cv2.distanceTransform((labels == k).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) >= 3)
+    for role, out in ((back, Bf), (front, Ff)):
+        sel = band & (role == k)
+        if sel.any():
+            out[sel] = fill_from(clean, sel)[sel]
+# The fills are estimates; I = alpha F + (1 - alpha) B must hold exactly. The residual is split between them by
+# least squares (each moves in proportion to its weight in the blend, so at low alpha mostly B, at high alpha
+# mostly F), then whatever a clip at 0 or 255 leaves over goes to the other one.
+A = a[..., None]
+r = photo - (A * Ff + (1 - A) * Bf)
+nrm = A * A + (1 - A) * (1 - A)
+F = np.clip(Ff + r * A / nrm, 0, 255)
+B = np.clip(np.where(A < 1, (photo - A * F) / np.maximum(1 - A, 1e-6), Bf + r * (1 - A) / nrm), 0, 255)
+F = np.where(A > 0, np.clip((photo - (1 - A) * B) / np.maximum(A, 1e-6), 0, 255), Ff)
+F8, B8 = np.round(F).astype(np.uint8), np.round(B).astype(np.uint8)
+
+os.makedirs(OUT, exist_ok=True)
+os.makedirs(EDGES, exist_ok=True)
+cv2.imwrite(f"{OUT}/labels.png", labels)
+cv2.imwrite(f"{OUT}/alpha.png", a8)
+cv2.imwrite(f"{OUT}/back.png", back)
+cv2.imwrite(f"{OUT}/front.png", front)
+
+
+def resize_rgba(rgb, al, size):
+    """Premultiplied resize (as build-cushions.layer_at), so soft edges keep their colour."""
+    pre = cv2.resize(rgb * al[..., None], size, interpolation=cv2.INTER_AREA)
+    al = cv2.resize(al, size, interpolation=cv2.INTER_AREA)
+    rgb = np.where(al[..., None] > 1e-4, pre / np.maximum(al[..., None], 1e-4), 0)
+    return rgb, al
+
+
+def bbox(m):
+    ys, xs = np.nonzero(m)
+    return [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+
+
+# Edge layers.
+edge_box = {}
+for k, (name, _) in enumerate(DEPTH):
+    isb, isf = band & (back == k), band & (front == k)
+    if not (isb | isf).any():
+        edge_box[name] = None
+        continue
+    x0, y0, x1, y1 = edge_box[name] = bbox(isb | isf)
+    rgb = np.where(isb[..., None], B8, np.where(isf[..., None], F8, 0))[y0:y1, x0:x1].astype(np.float32)
+    al = np.where(isb, 255, np.where(isf, a8, 0))[y0:y1, x0:x1].astype(np.float32) / 255
+    for w in WIDTHS:
+        if w == W:
+            r, l = rgb, al
+        else:
+            s = w / W
+            r, l = resize_rgba(rgb, al, (max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s))))
+        rgba = np.dstack([np.clip(r, 0, 255)[..., ::-1], l * 255]).round().astype(np.uint8)
+        path = f"{EDGES}/{name}-{w}.webp"
+        Image.fromarray(rgba, "RGBA").save(path, "WEBP", lossless=True, exact=True, quality=100, method=6)
+    print(f"edge {name:9} box {edge_box[name]}, {int(isb.sum())} px as back, {int(isf.sum())} px as front, 1672: {os.path.getsize(f'{EDGES}/{name}-1672.webp') / 1024:.1f} KB, 640: {os.path.getsize(f'{EDGES}/{name}-640.webp') / 1024:.1f} KB")
+
+
+# layers.json: objects with z, edge box, item box and tap polygons; item pairs with their band pixel counts.
+def taps(k, name):
+    m = (labels == k).astype(np.uint8)
+    if name == "wall":
+        x0, y0, x1, y1 = WINDOW_BOX
+        m[y0:y1, x0:x1] = 0
+    area = m.sum()
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    out = []
+    for c in sorted(cs, key=cv2.contourArea, reverse=True):
+        if cv2.contourArea(c) < 0.02 * area:
+            continue
+        eps = 0.5
+        p = cv2.approxPolyDP(c, eps, True)
+        while len(p) > 40:
+            eps *= 1.25
+            p = cv2.approxPolyDP(c, eps, True)
+        p = p[:, 0, :]
+        bx0, by0 = int(p[:, 0].min()), int(p[:, 1].min())
+        bx1, by1 = int(p[:, 0].max()) + 1, int(p[:, 1].max()) + 1
+        pts = ", ".join(f"{100 * (x - bx0) / (bx1 - bx0):.1f}% {100 * (y - by0) / (by1 - by0):.1f}%" for x, y in p)
+        out.append({"box": [bx0, by0, bx1, by1], "clipPath": f"polygon({pts})"})
+    return out
+
+
+objects = []
+for k, (name, kind) in enumerate(DEPTH):
+    o = {"id": name, "kind": kind, "z": k, "edge": edge_box[name]}
+    if kind == "item":
+        mine = (labels == k) | (band & ((back == k) | (front == k)))
+        x0, y0, x1, y1 = bbox(mine)
+        o["box"] = [max(0, x0 - 2), max(0, y0 - 2), min(W, x1 + 2), min(H, y1 + 2)]
+        o["taps"] = taps(k, name)
+    objects.append(o)
+pairs = []
+for f in range(N):
+    for b in range(f):
+        n = int((band & (front == f) & (back == b)).sum())
+        if n and ITEM[f] and ITEM[b]:
+            pairs.append({"front": DEPTH[f][0], "back": DEPTH[b][0], "px": n})
+with open(JSON_OUT, "w") as fh:
+    json.dump({"photo": [W, H], "widths": WIDTHS, "objects": objects, "pairs": pairs}, fh, indent=1)
+    fh.write("\n")
+
+# Overview of the labels.
+COL = np.array([[60, 90, 140], [120, 160, 230], [200, 200, 200], [80, 200, 80], [220, 120, 220], [90, 90, 90], [40, 220, 220], [0, 200, 255], [255, 80, 80]], np.float32)
+view = (photo * 0.45 + COL[labels] * 0.55)
+view[band] = [255, 0, 255]
+cv2.imwrite(f"{CHECK}/labels-view.png", view.clip(0, 255).astype(np.uint8))
+
+# Matte sheets: 3x crops along each object's boundaries.
+FRONT_BOXES = [(300, 300), (350, 282), (420, 288), (462, 330), (330, 380), (452, 420), (305, 470), (440, 480), (400, 540), (440, 565), (340, 600), (430, 620),
+               (1192, 340), (1276, 350), (1233, 400), (1233, 470), (1218, 492), (1272, 500), (1222, 560), (1306, 600), (578, 32), (1090, 32), (840, 32), (650, 40),
+               (742, 690), (930, 690), (836, 664), (760, 610), (862, 616), (800, 582), (880, 644), (470, 690), (1198, 690)]
+
+
+def pick(m, n):
+    ys, xs = np.nonzero(m)
+    if not len(xs):
+        return []
+    pts = np.stack([xs, ys], 1).astype(np.float32)
+    chosen = [pts[len(pts) // 2]]
+    dmin = np.linalg.norm(pts - chosen[0], axis=1)
+    for _ in range(n - 1):
+        i = int(dmin.argmax())
+        chosen.append(pts[i])
+        dmin = np.minimum(dmin, np.linalg.norm(pts - pts[i], axis=1))
+    return [(int(x), int(y)) for x, y in chosen]
+
+
+def matte_sheet(k, name):
+    edge = band & ((back == k) | (front == k)) & (labels == k)
+    centres = pick(edge, 12) + (FRONT_BOXES if name == "front" else [])
+    cov = np.where(labels == k, 1.0, 0.0)
+    cov = np.where(band & (front == k), a, np.where(band & (back == k), 1 - a, cov))
+    lab = (labels == k).astype(np.uint8)
+    tiles = []
+    for cx, cy in centres:
+        x0, y0 = int(np.clip(cx - 24, 0, W - 48)), int(np.clip(cy - 18, 0, H - 36))
+        x1, y1 = x0 + 48, y0 + 36
+        p = cv2.resize(photo8[y0:y1, x0:x1], (144, 108), interpolation=cv2.INTER_LANCZOS4)
+        m3 = cv2.resize(lab[y0:y1, x0:x1], (144, 108), interpolation=cv2.INTER_NEAREST)
+        e = p.copy()
+        e[(m3 > 0) & (cv2.erode(m3, np.ones((3, 3), np.uint8)) == 0)] = (255, 0, 255)
+        c = cv2.cvtColor(cv2.resize((cov[y0:y1, x0:x1] * 255).astype(np.uint8), (144, 108), interpolation=cv2.INTER_NEAREST), cv2.COLOR_GRAY2BGR)
+        g = np.full((108, 4, 3), 40, np.uint8)
+        t = np.hstack([p, g, e, g, c])
+        cv2.putText(t, f"{x0},{y0}", (3, 12), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 255, 255), 1, cv2.LINE_AA)
+        tiles.append(t)
+    per = 3
+    blank = np.full_like(tiles[0], 40)
+    while len(tiles) % per:
+        tiles.append(blank)
+    rows = [np.hstack(sum([[t, np.full((108, 10, 3), 40, np.uint8)] for t in tiles[i:i + per]], [])[:-1]) for i in range(0, len(tiles), per)]
+    sheet = np.vstack(sum([[r, np.full((6, rows[0].shape[1], 3), 40, np.uint8)] for r in rows], [])[:-1])
+    cv2.imwrite(f"{CHECK}/matte-{name}.png", sheet)
+
+
+for k, (name, _) in enumerate(DEPTH):
+    if edge_box[name]:
+        matte_sheet(k, name)
+
+# Exactness: every 1672 edge layer laid over the photo in depth order (straight alpha) rebuilds the photo.
+comp = photo.copy()
+for name, _ in DEPTH:
+    if not edge_box[name]:
+        continue
+    x0, y0, x1, y1 = edge_box[name]
+    lay = np.asarray(Image.open(f"{EDGES}/{name}-1672.webp").convert("RGBA")).astype(np.float32)
+    al = lay[..., 3:] / 255
+    comp[y0:y1, x0:x1] = lay[..., 2::-1] * al + comp[y0:y1, x0:x1] * (1 - al)
+diff = np.abs(comp - photo).max(2)
+print(f"exactness: edge layers over the photo vs the photo: max {diff.max():.1f}, p99.99 {np.percentile(diff, 99.99):.2f}, band px {int(band.sum())}, over 3: {int((diff > 3).sum())} px")
+print("pairs:", ", ".join(f"{p['front']} over {p['back']} {p['px']}" for p in pairs))
+for o in objects:
+    if o["kind"] == "item":
+        print(f"  {o['id']:9} box {o['box']}, {len(o['taps'])} tap area(s), {int((labels == o['z']).sum())} px")

@@ -1,0 +1,234 @@
+# Shared by build-layers.py, check-look.py, check-combos.py and request-prep.py: the depth stack made by
+# stack.py (labels, alpha, bands, edge layers, layers.json), the item configs (scripts/room/items/<item>.py)
+# and the composition rule of plan.md D2, so that the builder, the checks and the page all compose alike:
+#   draw the photo; then for each object in depth order: an item showing a new look draws that look's layer;
+#   otherwise, if any item shows a new look, the object draws its edge layer; otherwise nothing.
+import functools
+import importlib.util
+import json
+import sys
+sys.path.insert(0, ".stock/pylib")
+import cv2
+import numpy as np
+from PIL import Image
+
+SRC = "intaractive_home/image.png"
+STACK = "scripts/room/stack"
+EDGES = "public/demo/room/edges"
+LAYERS_JSON = "components/home/room/layers.json"
+PUBLIC = "public/demo/room"
+WIDTHS = [640, 960, 1280, 1672]
+
+disk = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+dil = lambda m, r: cv2.dilate(m.astype(np.uint8), disk(r)) > 0 if r > 0 else m.astype(bool)
+ero = lambda m, r: cv2.erode(m.astype(np.uint8), disk(r)) > 0 if r > 0 else m.astype(bool)
+
+
+def photo():
+    im = cv2.imread(SRC).astype(np.float32)
+    assert im.shape[:2] == (941, 1672), im.shape
+    return im
+
+
+@functools.cache
+def config(item):
+    spec = importlib.util.spec_from_file_location(f"item_{item.replace('-', '_')}", f"scripts/room/items/{item}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Stack:
+    def __init__(self):
+        self.labels = cv2.imread(f"{STACK}/labels.png", cv2.IMREAD_GRAYSCALE)
+        self.alpha = cv2.imread(f"{STACK}/alpha.png", cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255
+        self.back = cv2.imread(f"{STACK}/back.png", cv2.IMREAD_GRAYSCALE)
+        self.front = cv2.imread(f"{STACK}/front.png", cv2.IMREAD_GRAYSCALE)
+        self.band = self.back != 255
+        with open(LAYERS_JSON) as fh:
+            self.json = json.load(fh)
+        self.objects = self.json["objects"]
+        self.obj = {o["id"]: o for o in self.objects}
+        self.H, self.W = self.labels.shape
+        self._edges = {}
+
+    def z(self, name):
+        return self.obj[name]["z"]
+
+    def item(self, name):
+        """The item's own pixels outside its bands, and its bands (where it is the front, where it is the back)."""
+        k = self.z(name)
+        as_front = self.band & (self.front == k)
+        as_back = self.band & (self.back == k)
+        interior = (self.labels == k) & ~self.band
+        return interior, as_front, as_back
+
+    def clean(self, name, inset=3):
+        """The item's pixels at least `inset` px from any other label (the source of its band fill)."""
+        k = self.z(name)
+        own = (self.labels == k).astype(np.uint8)
+        return cv2.distanceTransform(own, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) >= inset
+
+    def edge(self, name):
+        """The object's edge layer at 1672 (box, BGR float, alpha float) or None."""
+        if name not in self._edges:
+            box = self.obj[name]["edge"]
+            self._edges[name] = (box, *read_rgba(f"{EDGES}/{name}-1672.webp")) if box else None
+        return self._edges[name]
+
+
+def read_rgba(path):
+    """BGR and alpha (0-1) as float32 from a PNG or WebP with alpha (straight)."""
+    a = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32)
+    return a[..., 2::-1].copy(), a[..., 3] / 255
+
+
+def item_layer(item, look, box):
+    bgr, a = read_rgba(f".stock/room/{item}/layer-{look}.png")
+    assert a.shape == (box[3] - box[1], box[2] - box[0]), (item, look, a.shape, box)
+    return box, bgr, a
+
+
+def over(img, layer):
+    box, bgr, a = layer
+    x0, y0, x1, y1 = box
+    img[y0:y1, x0:x1] = bgr * a[..., None] + img[y0:y1, x0:x1] * (1 - a[..., None])
+
+
+def compose(st, base, looks, layers=None):
+    """The composition rule. looks: {item: look}; an item at its ORIG (or absent) shows the photo.
+    layers: {item: (box, bgr, a)} to use instead of the item's layer PNG (previews)."""
+    layers = layers or {}
+    new = {i: l for i, l in looks.items() if l is not None and l != config(i).ORIG}
+    img = base.copy()
+    if not new:
+        return img
+    for o in st.objects:
+        if o["id"] in new:
+            over(img, layers.get(o["id"]) or item_layer(o["id"], new[o["id"]], o["box"]))
+        elif st.edge(o["id"]):
+            over(img, st.edge(o["id"]))
+    return img
+
+
+def broad_light(im, mask, kind):
+    """The broad light per channel: a blur 16 (x 1.306, the photo's scale over 1280) or a 2-D quadratic
+    least-squares fit over the mask ('fit2'), with the fit's coefficients."""
+    H, W = mask.shape
+    if kind == "blur16":
+        return np.dstack([cv2.GaussianBlur(im[..., c], (0, 0), 16 * max(W / 1280, H / 720)) for c in range(3)]), None
+    assert kind == "fit2", kind
+    ys, xs = np.nonzero(mask)
+    norm = [float(xs.mean()), float(ys.mean()), float(max(np.ptp(xs), 1) / 2), float(max(np.ptp(ys), 1) / 2)]
+    coef = [np.linalg.lstsq(quad((xs - norm[0]) / norm[2], (ys - norm[1]) / norm[3]), im[ys, xs, c], rcond=None)[0] for c in range(3)]
+    fit = {"norm": norm, "coef": [c.tolist() for c in coef]}
+    return eval_fit(fit, (0, 0, W, H)), fit
+
+
+def quad(u, v):
+    return np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], -1)
+
+
+def eval_fit(fit, box):
+    x0, y0, x1, y1 = box
+    n = fit["norm"]
+    gy, gx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    B = quad((gx - n[0]) / n[2], (gy - n[1]) / n[3])
+    return np.dstack([B @ np.float32(c) for c in fit["coef"]]).astype(np.float32)
+
+
+def fill_from(img, clean, target, sigmas=(2.5, 5, 10, 20)):
+    """Normalized Gaussian convolution of img over `clean`, at the `target` pixels (widened where thin)."""
+    H, W = clean.shape
+    out_full = np.zeros(img.shape, np.float32)
+    if not target.any():
+        return out_full
+    ys, xs = np.nonzero(target)
+    m = int(3 * sigmas[-1])
+    y0, y1, x0, x1 = max(0, ys.min() - m), min(H, ys.max() + m + 1), max(0, xs.min() - m), min(W, xs.max() + m + 1)
+    w = clean[y0:y1, x0:x1].astype(np.float32)
+    im = img[y0:y1, x0:x1]
+    out = np.zeros(im.shape, np.float32)
+    done = np.zeros(w.shape, bool)
+    for s in sigmas:
+        num = cv2.GaussianBlur(im * w[..., None], (0, 0), s)
+        den = cv2.GaussianBlur(w, (0, 0), s)
+        ok = ~done & (den >= (0.05 if s != sigmas[-1] else 1e-6))
+        out[ok] = num[ok] / den[ok, None]
+        done |= ok
+    out_full[y0:y1, x0:x1] = out
+    return out_full
+
+
+def resize_rgba(bgr, a, size):
+    """Premultiplied resize (as build-cushions.layer_at), so soft edges keep their colour."""
+    pre = cv2.resize(bgr * a[..., None], size, interpolation=cv2.INTER_AREA)
+    a = cv2.resize(a, size, interpolation=cv2.INTER_AREA)
+    bgr = np.where(a[..., None] > 1e-4, pre / np.maximum(a[..., None], 1e-4), 0)
+    return bgr, a
+
+
+def to_rgba8(bgr, a):
+    return np.dstack([np.clip(bgr, 0, 255)[..., ::-1], np.clip(a, 0, 1) * 255]).round().astype(np.uint8)
+
+
+def segments(mask, n, min_px=20):
+    """Up to n pieces of a band mask: its connected parts, the largest split along their long axis until there
+    are n (or none is left over 2 * min_px). Returns pixel lists (ys, xs), largest first."""
+    k, lab = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
+    parts = [np.nonzero(lab == i) for i in range(1, k)]
+    parts = [p for p in parts if len(p[0]) >= min_px]
+    while 0 < len(parts) < n:
+        parts.sort(key=lambda p: -len(p[0]))
+        ys, xs = parts[0]
+        if len(ys) < 2 * min_px:
+            break
+        long_x = np.ptp(xs) >= np.ptp(ys)
+        t = xs if long_x else ys
+        cut = np.median(t)
+        lo, hi = t <= cut, t > cut
+        if not lo.any() or not hi.any():
+            break
+        parts = parts[1:] + [(ys[lo], xs[lo]), (ys[hi], xs[hi])]
+    parts.sort(key=lambda p: -len(p[0]))
+    return parts[:n]
+
+
+def centre_box(part, w, h, W=1672, H=941):
+    """A w x h box centred on the part's pixel nearest its centroid, kept inside the photo."""
+    ys, xs = part
+    i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
+    x0 = int(np.clip(xs[i] - w // 2, 0, W - w))
+    y0 = int(np.clip(ys[i] - h // 2, 0, H - h))
+    return (x0, y0, x0 + w, y0 + h)
+
+
+def zoom(im, box, k, interp=cv2.INTER_LANCZOS4):
+    x0, y0, x1, y1 = box
+    return cv2.resize(im[y0:y1, x0:x1], (round((x1 - x0) * k), round((y1 - y0) * k)), interpolation=interp).clip(0, 255).astype(np.uint8)
+
+
+def label(img, text, at=(4, 14), scale=0.45):
+    cv2.putText(img, text, at, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 3, cv2.LINE_AA)
+    cv2.putText(img, text, at, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 255, 255), 1, cv2.LINE_AA)
+    return img
+
+
+def grid(tiles, cols, gap=6, bg=40):
+    """Tiles in rows of `cols`, each in a cell of the largest tile's size."""
+    h, w = max(t.shape[0] for t in tiles), max(t.shape[1] for t in tiles)
+    rows = (len(tiles) + cols - 1) // cols
+    out = np.full((rows * h + (rows - 1) * gap, cols * w + (cols - 1) * gap, 3), bg, np.uint8)
+    for i, t in enumerate(tiles):
+        r, c = divmod(i, cols)
+        out[r * (h + gap):r * (h + gap) + t.shape[0], c * (w + gap):c * (w + gap) + t.shape[1]] = t
+    return out
+
+
+def vstack(parts, gap=10, bg=40):
+    w = max(p.shape[1] for p in parts)
+    pad = lambda p: np.hstack([p, np.full((p.shape[0], w - p.shape[1], 3), bg, np.uint8)]) if p.shape[1] < w else p
+    out = []
+    for p in parts:
+        out += [pad(p), np.full((gap, w, 3), bg, np.uint8)]
+    return np.vstack(out[:-1])
