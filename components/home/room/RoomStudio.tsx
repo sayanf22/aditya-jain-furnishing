@@ -349,14 +349,17 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                           {el.looks.map((l, j) => {
                             const sel = j === look[el.slug];
                             return (
+                              // The swatch alone, with no name under it (the client's choice, 18 Dec 2026); the name
+                              // is in the "In the room" box and read out by screen readers.
                               <button
                                 key={l.key}
                                 type="button"
                                 role="radio"
                                 aria-checked={sel}
+                                aria-label={l.full ?? l.name}
                                 onClick={() => show(i, j)}
                                 data-look={l.key}
-                                className="group flex flex-col items-center gap-2 text-center"
+                                className="group flex justify-center"
                               >
                                 <span
                                   className={`block rounded-full p-[3px] transition-[box-shadow,transform] duration-300 group-hover:scale-105 ${
@@ -366,7 +369,6 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img src={`/demo/room/${el.slug}-${l.key}-swatch.webp`} alt="" width={56} height={56} loading="lazy" decoding="async" className="block h-14 w-14 rounded-full object-cover" />
                                 </span>
-                                <span className={`text-[0.78rem] leading-tight ${sel ? "font-semibold text-ink" : "text-muted"}`}>{l.name}</span>
                               </button>
                             );
                           })}

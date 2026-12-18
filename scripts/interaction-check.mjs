@@ -304,7 +304,10 @@ async function devtools(page) {
   // Pick a fabric from the panel.
   await room.locator('[role="radio"][data-look="peach"]').click();
   await page.waitForTimeout(1500);
-  const checkedName = await room.locator('[data-element="curtains"] [role="radio"][aria-checked="true"]').innerText();
+  // The swatches show no name (client's choice); each one's name is its aria-label.
+  const swatchText = await room.locator('[role="radio"]').evaluateAll((els) => els.map((e) => e.innerText.trim()).join(""));
+  ok("fabric swatches are circles only, with no names under them", swatchText === "", swatchText);
+  const checkedName = await room.locator('[data-element="curtains"] [role="radio"][aria-checked="true"]').getAttribute("aria-label");
   ok("picking a fabric changes the curtains", (await topLook()) === "peach" && checkedName === "Peach sheer", `${await topLook()} (${checkedName})`);
   const enquireHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
   ok("Enquire names the chosen curtains", enquireHref.includes(`"${checkedName}" curtains`), enquireHref.split("text=")[1] ?? "");
@@ -341,9 +344,9 @@ async function devtools(page) {
   const outClip = await room.locator("img.room-layer-out").evaluate((e) => getComputedStyle(e).clipPath).catch(() => "none");
   await page.waitForTimeout(1000);
   const cleared = await room.locator("img.room-layer").evaluateAll((els) => els.every((e) => getComputedStyle(e).opacity === "0"));
-  const cushionName = await room.locator('[data-element="cushions"] [role="radio"][aria-checked="true"]').innerText();
+  const cushionName = await room.locator('[data-element="cushions"] [role="radio"][aria-checked="true"]').getAttribute("aria-label");
   ok("the panel's arrow opens the cushions", byArrow === "Cushions", byArrow);
-  ok("picking the client's own cushions wipes the new ones away", cleared && /inset\([1-9]/.test(outClip) && cushionName === "Black and white print", `${outClip}, ${cushionName}, cleared ${cleared}`);
+  ok("picking the client's own cushions wipes the new ones away", cleared && /inset\([1-9]/.test(outClip) && cushionName === "Black and white print and plain beige", `${outClip}, ${cushionName}, cleared ${cleared}`);
   const cushionHref = decodeURIComponent((await room.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
   const cushionView = await room.getByRole("link", { name: /^View / }).getAttribute("href");
   ok("Enquire names the chosen cushions; View goes to the cushions", cushionHref.includes('"Black and white print and plain beige" cushions') && cushionView === "/collection/cushions", `${cushionHref.split("text=")[1] ?? ""} | ${cushionView}`);
