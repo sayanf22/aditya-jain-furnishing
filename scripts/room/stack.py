@@ -140,6 +140,16 @@ SHADE = [(1196.5, 317.8), (1268.2, 317.8), (1279.8, 376.2), (1185.5, 376.2)]
 # the key's fringe and GrabCut took in. The grass top is read off the photo's columns (blue drops under 70).
 POT_TOP = [(1237.5, 462), (1300, 462), (1300, 512), (1278, 512), (1277, 500), (1274, 494), (1268, 491.5), (1262, 489), (1254, 487.5), (1237.5, 487)]
 DARK = 120  # max channel: the rod is about 20, the wallpaper and the curtain heading about 215
+# The rod's top edge between the finials and its bottom edge between the panels (boundary y between pixel rows, per x):
+# the 50% crossing of the photo's luminance profile averaged over 40 columns of plain print (rod 1-3, print 130-200,
+# the edge is one pixel wide). Above it the print's dark red flowers touch the rod (x 600-660, 750-800, 840-870): the
+# dark-cut took them in, and their red showed on the rod's top over every new wallpaper. Above the line only neutral
+# dark pixels (the rings' tops) stay rod; the band's alpha is the pixel's coverage of the line (FEAT-005).
+ROD_TOP = [(598, 29.35), (700, 29.43), (800, 29.5), (900, 29.45), (1000, 29.1), (1068, 29.0)]
+ROD_BOTTOM = 36.75  # x 722-955, between the panels (row 36 is 69% rod, row 37 8%)
+# The blind's top edge (window box, x 719-957): row 73 is 18% blind, row 74 all blind. The print's leaf tips that touch
+# it were cut into the window and showed as olive bumps on the blind's top over every new wallpaper (FEAT-005).
+BLIND_TOP = 73.8
 
 # Parts per object, painted in this order. A key part has an envelope (env) inside which the key's non-wallpaper
 # pixels above the skirting are the trace; below the skirting its trace is `below`.
@@ -147,7 +157,8 @@ PARTS = {
     # The skirting's top is a straight line at y 634.85 all along (the step in the column medians from wallpaper
     # to the skirting's lip: row 634 is about 15% skirting); GrabCut wanders into the print there, so no GrabCut.
     "back": [{"name": "skirting", "nogc": True, "polys": [[(0, SKIRT_TOP + 1), (1672, SKIRT_TOP + 1), (1672, 663.5), (0, 663.5)]]},
-             {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]]}],
+             {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]],
+              "clip": [[(700, BLIND_TOP), (980, BLIND_TOP), (980, 440), (700, 440)]], "add": [[(719, BLIND_TOP), (957, BLIND_TOP), (957, 80), (719, 80)]]}],
     "rug": [{"name": "rug", "polys": [RUG]}],
     # Each panel's outer edge is the fitted line HEM_PTS from the heading's top to the hem (GrabCut bulged the left one
     # 5-6 px into the print's flowers at y 175-210 and 280-330, and stopped the right one 5-6 px inside its hem below y 355).
@@ -162,7 +173,8 @@ PARTS = {
         {"name": "rod", "key": True, "dark": True, "env": [[(566, 21), (1101, 21), (1101, 41), (566, 41)]],
          # Over x 620-658 dark red and green print touches the rod's top (y 29): the rod starts at y 28.5 there.
          "clip": [[(560, 15), (620, 15), (620, 47), (560, 47)], [(620, 28.5), (658, 28.5), (658, 47), (620, 47)], [(658, 15), (722, 15), (722, 47), (658, 47)],
-                  [(722, 15), (955, 15), (955, 37.5), (722, 37.5)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]]},
+                  [(722, 15), (955, 15), (955, ROD_BOTTOM), (722, ROD_BOTTOM)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]],
+         "neutral_above": ROD_TOP},
         # A printed leaf (cream outline, on the print's branch) lies over the plant's upper-left leaf: it stays wall.
         {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF],
          "not_red": True, "not_red_to": 566},
@@ -290,6 +302,17 @@ def cut_part(part):
     if part.get("dark"):
         fg = fill_holes(fg & (P2[y0 * S:y1 * S, x0 * S:x1 * S].max(2) < DARK))
         fg = keep_traced(fg, trace)
+    if part.get("neutral_above"):
+        # Above the fitted line only near-neutral dark pixels stay (max channel < DARK, R - G < 25).
+        line = part["neutral_above"]
+        xs2 = (np.arange(x0 * S, x1 * S) + 0.5) / S
+        ys2 = (np.arange(y0 * S, y1 * S) + 0.5) / S
+        top = np.interp(xs2, [q[0] for q in line], [q[1] for q in line])
+        zone = (ys2[:, None] < top[None, :]) & ((xs2 >= line[0][0]) & (xs2 <= line[-1][0]))[None, :]
+        c = P2[y0 * S:y1 * S, x0 * S:x1 * S].astype(np.int16)
+        neutral = (c.max(2) < DARK) & (c[..., 2] - c[..., 1] < 25)
+        fg &= ~(zone & ~neutral)
+        fg = keep_traced(fg, trace)
     if part.get("clip"):
         fg &= fill_polys(part["clip"], box)
     if part.get("exclude"):
@@ -400,6 +423,19 @@ for side, zone in (("left", gx < 600), ("right", gx > 1075)):
     sel = band & (front == IDX["curtains"]) & (back == IDX["wall"]) & zone & (gy >= HEM_TOP) & (gy <= 447) & (np.abs(sd) <= 3)
     alpha[sel] = np.clip(0.5 + sd / HEM_RAMP, 0, 1)[sel]
     print(f"curtains {side} outer edge: {int(sel.sum())} band px with alpha from the fitted edge")
+# The rod's top and bottom edges and the blind's top: alpha is the pixel's coverage of the fitted line (a 1 px ramp,
+# as the photo's edge there). Not under the rings' tops above the rod (columns with rod pixels in rows <= 27).
+bump = np.zeros(W, bool)
+bump[598:1069] = (labels[:28, 598:1069] == IDX["front"]).any(0)
+bump = cv2.dilate(bump.astype(np.uint8)[None], np.ones((1, 5), np.uint8))[0] > 0
+rod_top = np.interp(gx[0], [q[0] for q in ROD_TOP], [q[1] for q in ROD_TOP]).astype(np.float32)[None, :]
+for name, sd, zone, f_, b_ in (
+        ("rod top", gy - rod_top, (gx >= 598) & (gx <= 1069) & (gy < 34) & ~bump[None, :], "front", "wall"),
+        ("rod bottom", ROD_BOTTOM - gy, (gx >= 724) & (gx <= 953) & (gy > 32) & (gy < 42), "front", "wall"),
+        ("blind top", gy - BLIND_TOP, (gx >= 719) & (gx <= 957) & (gy < 90), "back", "wall")):
+    sel = band & (front == IDX[f_]) & (back == IDX[b_]) & zone & (np.abs(sd) <= 2.5)
+    alpha[sel] = np.clip(0.5 + sd, 0, 1)[sel]
+    print(f"{name}: {int(sel.sum())} band px with alpha from the fitted line")
 a8 = np.where(band, np.round(alpha * 255), 255).astype(np.uint8)
 a = a8.astype(np.float32) / 255
 
@@ -433,13 +469,40 @@ for k in range(N):
         sel = band & (role == k)
         if sel.any():
             out[sel] = fill_from(clean, sel)[sel]
+# The ottoman's outline over the sofa and the rug (FEAT-005): the guided filter's alpha was a 0/1 step on the 1x label,
+# whose rows step every 10-20 columns along the shallow rim, so every new ottoman look showed stair steps there. alpha is
+# the pixel's coverage of the label's outline smoothed at 2x (Gaussian OTT_SMOOTH 2x px over its signed distance), a
+# OTT_RAMP px ramp, moved out by OTT_OFFSET.
+OTT_SMOOTH, OTT_RAMP, OTT_OFFSET, OTT_SMOOTH_TO = 3.0, 1.0, 0.0, H
+def outline_coverage(k):
+    """Each pixel's coverage (0-1) of label k's outline at 2x, smoothed (Gaussian OTT_SMOOTH over the signed distance)."""
+    m2 = (L2 == k).astype(np.uint8)
+    sdf2 = cv2.distanceTransform(m2, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) - cv2.distanceTransform(1 - m2, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    sdf2 = np.where(m2 > 0, sdf2 - 0.5, sdf2 + 0.5)  # distance to the boundary between pixels, + inside
+    sdf = cv2.resize(cv2.GaussianBlur(sdf2.astype(np.float32), (0, 0), OTT_SMOOTH), (W, H), interpolation=cv2.INTER_AREA) / S
+    return np.clip(0.5 + (sdf + OTT_OFFSET) / OTT_RAMP, 0, 1)
+
+
+# The right table's legs over the print, under its top (x 1225-1310, y 590-634): the guided filter put alpha 0.3-0.6 on
+# the print's pink flowers beside the back leg, so the legs' edge layer carried a pink fringe over every new wallpaper.
+for name, sel, k in (("ottoman outline", band & (front == IDX["ottoman"]) & np.isin(back, [IDX["sofa"], IDX["rug"]]) & (gy < OTT_SMOOTH_TO), IDX["ottoman"]),
+                     ("right table legs", band & (front == IDX["front"]) & (back == IDX["wall"]) & (gx >= 1225) & (gx <= 1310) & (gy >= 590) & (gy <= 634), IDX["front"])):
+    alpha[sel] = outline_coverage(k)[sel]
+    print(f"{name}: {int(sel.sum())} band px with alpha from the smoothed outline")
+a8 = np.where(band, np.round(alpha * 255), 255).astype(np.uint8)
+a = a8.astype(np.float32) / 255
 # The fills are estimates; I = alpha F + (1 - alpha) B must hold exactly. The residual is split between them by
 # least squares (each moves in proportion to its weight in the blend, so at low alpha mostly B, at high alpha
 # mostly F), then whatever a clip at 0 or 255 leaves over goes to the other one.
 A = a[..., None]
 r = photo - (A * Ff + (1 - A) * Bf)
 nrm = A * A + (1 - A) * (1 - A)
-F = np.clip(Ff + r * A / nrm, 0, 255)
+# F's share is held within F_TOL of the front's own fill (FEAT-005): where the photo is lighter than both fills (the light
+# halo round the finials, the rod's lit top) the least-squares share drove F to 255 at alpha 0.05-0.3, and that white,
+# laid over a new wallpaper (and smeared further when a phone scales the layer down), drew light rings round the finials
+# and light lines along the rod. The rest goes to B, which a new look of the back object replaces anyway.
+F_TOL = 24
+F = np.clip(Ff + np.clip(r * A / nrm, -F_TOL, F_TOL), 0, 255)
 B = np.clip(np.where(A < 1, (photo - A * F) / np.maximum(1 - A, 1e-6), Bf + r * (1 - A) / nrm), 0, 255)
 F = np.where(A > 0, np.clip((photo - (1 - A) * B) / np.maximum(A, 1e-6), 0, 255), Ff)
 F8, B8 = np.round(F).astype(np.uint8), np.round(B).astype(np.uint8)
@@ -466,15 +529,26 @@ def bbox(m):
 
 
 # Edge layers.
+# Where an object is the front, its edge layer also covers its own pixels within EDGE_PAD px inside its bands, opaque, in the
+# photo's colour (FEAT-005). The back's layer ends 2 px inside the front object, where the front's band ended too; every
+# image is resampled on its own (here for the smaller widths, and again by the browser, which on a phone scales the 1672
+# files down), so at that shared boundary each kept a partial coverage c and the back's new colour leaked through at
+# c (1 - c): a dark line 2 px inside the peach curtain's hems over the palms, light lines on the rod and rings round the
+# finials over a pale paper. With the pad the front stays opaque across the back layer's end; at the pad's own end the
+# photo lies over the photo.
+EDGE_PAD = 4
 edge_box = {}
 for k, (name, _) in enumerate(DEPTH):
     isb, isf = band & (back == k), band & (front == k)
     if not (isb | isf).any():
         edge_box[name] = None
         continue
-    x0, y0, x1, y1 = edge_box[name] = bbox(isb | isf)
-    rgb = np.where(isb[..., None], B8, np.where(isf[..., None], F8, 0))[y0:y1, x0:x1].astype(np.float32)
-    al = np.where(isb, 255, np.where(isf, a8, 0))[y0:y1, x0:x1].astype(np.float32) / 255
+    pad = np.zeros_like(isf)
+    if isf.any():
+        pad = (cv2.distanceTransform((~isf).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) <= EDGE_PAD) & (labels == k) & ~band
+    x0, y0, x1, y1 = edge_box[name] = bbox(isb | isf | pad)
+    rgb = np.where(isb[..., None], B8, np.where(isf[..., None], F8, np.where(pad[..., None], photo8, 0)))[y0:y1, x0:x1].astype(np.float32)
+    al = np.where(isb | pad, 255, np.where(isf, a8, 0))[y0:y1, x0:x1].astype(np.float32) / 255
     for w in WIDTHS:
         if w == W:
             r, l = rgb, al

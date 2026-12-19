@@ -18,7 +18,11 @@ RING = False
 # halo, at stack alpha about 0), so under every new look a pale-yellow sliver and an olive line stayed there
 # (layerlib.spill_weight: Lab spill toward the mustard up to 35 on the rug, 30 on the sofa). The new look's own
 # edge covers them at up to 0.75 alpha, shaded by the photo's luminance (layerlib.spill_cover).
-SPILL = {"backs": ["rug", "sofa"], "px": 2.5, "floor": 3.0, "max_alpha": 0.75, "smooth": 2.0}
+# Not on the sofa base any more (FEAT-005): there the cover was shaded by the sofa's luminance over the rim's (about
+# 0.42) and drew a dark red stepped line over every sofa look; shaded 0.9-1.1 it drew the new fabric 1 px up the sofa in
+# steps. With the stack's alpha now following the smoothed outline (stack.py), what stays on the original sofa is a thin
+# warm line of the mustard's bounce light on the sofa base (the known limit for coloured bounce light).
+SPILL = {"backs": ["rug"], "px": 2.5, "floor": 3.0, "max_alpha": 0.75, "smooth": 2.0}
 ENCODE = {"nearLossless": True, "quality": 40}  # lossy q92 left the fine weaves at inside p99 11 (over 8)
 # The side's lit right part: the front left (700-780) is the shade, where the red velvet read RGB 38, 0, 0 (black).
 SWATCH = (900, 735, 980, 815)

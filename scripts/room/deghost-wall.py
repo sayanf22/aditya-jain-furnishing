@@ -31,7 +31,14 @@ OUT = ".stock/room/wall"
 GHOST_D = 9  # request px (about 12 photo px)
 SEARCH = 14  # request px
 SIGMA = 14  # request px: the warp keeps an object's shift to about SIGMA px out, then fades over the next SIGMA
-MOVING = ["rod", "plant", "left-table", "lamp", "pot-plant", "right-table", "left", "right", "sofa", "cushions"]
+MOVING = ["rod-body", "finial-left", "finial-right", "plant", "left-table", "lamp", "pot-plant", "right-table", "left", "right", "sofa", "cushions"]
+# The finials move on their own (FEAT-005): every raw drew the rod's ends a little off its body (texture-greige: the
+# left finial 2 request px left, the right one 5 px right), so a whole-rod shift left a dark crescent beside each
+# finial over the new wallpaper. Each finial gets its own shift, weighted FINIAL_W over the rod body's within about
+# FINIAL_SIGMA px, so it holds on the finial and its rod end (a shift along the rod does not show).
+FINIAL_X = (600, 1066)  # photo x: the rod body lies between
+FINIAL_W, FINIAL_SIGMA, FINIAL_RING, FINIAL_RING_PRINT, FINIAL_CLEAR = 20.0, 6.0, 12.0, 6.0, 15.0
+PRINT_AS_OBJECT = [(1222, 586, 1240, 635)]  # photo px: the print's stem by the right table, which the raws draw as a leg
 model = f"{OUT}/raw-{look}-model.png"
 digest = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
 prev = json.load(open(f"{OUT}/deghost-{look}.json")) if os.path.exists(f"{OUT}/deghost-{look}.json") else {}
@@ -53,6 +60,9 @@ above = (np.arange(H) < round(634 * H / PH))[:, None] & np.ones((H, W), bool)
 
 
 def part(name):
+    if name in ("rod-body", "finial-left", "finial-right"):
+        m, px = part("rod"), np.arange(W)[None, :] * PW / W
+        return m & {"finial-left": px < FINIAL_X[0], "finial-right": px > FINIAL_X[1], "rod-body": (px >= FINIAL_X[0]) & (px <= FINIAL_X[1])}[name]
     if name == "cushions":
         m = cv2.imread("scripts/room/cushions-mask.png", cv2.IMREAD_GRAYSCALE)
         return (cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA) > 127) & above
@@ -101,7 +111,8 @@ for name in MOVING:
         continue
     dx, dy, e0, e1 = shift_of(m)
     shifts[name] = [round(dx, 2), round(dy, 2), round(e0, 1), round(e1, 1)]
-    w = np.exp(-(cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5) / SIGMA) ** 2)
+    dm = cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)
+    w = FINIAL_W * np.exp(-(dm / FINIAL_SIGMA) ** 2) if name.startswith("finial-") else np.exp(-(dm / SIGMA) ** 2)
     num += w[..., None] * np.float32([dx, dy])
     den += w
     moving |= m
@@ -200,6 +211,26 @@ for side, (x0, x1) in (("left", (0, round(600 * W / PW))), ("right", (round(1080
             warped[y, xd, ch] = np.interp(xs, np.arange(W, dtype=np.float32), warped[y, :, ch])
 print(f"wall {look}: outer hems {100 * plain[hem].mean():.0f}% plain: pulled in by {k * PW / W:.0f} photo px over {span * PW / W:.0f}")
 ghost = zone & (cv2.dilate((ghost | ghost0).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+# The print's dark red stem just left of the right table's front-left leg (photo x 1226-1238, down to the skirting):
+# every raw redrew it as a fourth, brown table leg that stops at the skirting (FEAT-005). It is wallpaper: refilled.
+# Round each finial the raws draw a soft dark crescent (the finial redrawn a little larger, or its own shadow, which the
+# photo does not have: there the wall beside the finial is a pale halo), too light to be a ghost candidate: the wall
+# within FINIAL_RING photo px of each finial is refilled (FEAT-005).
+# The ring takes the request pixels the nearest-neighbour labels call rod too: the warp drags the raw's finial edge onto
+# them, and at photo scale they are wall.
+ring = np.zeros((H, W), bool)
+for nm in ("finial-left", "finial-right"):
+    d_f = cv2.distanceTransform((~part(nm)).astype(np.uint8), cv2.DIST_L2, 5)
+    r_f = np.where(plain, FINIAL_RING, FINIAL_RING_PRINT) * W / PW  # on a print a wide smooth ring would erase the print
+    ring |= (d_f > 0) & (d_f <= r_f) & (~obj | (lab == st.z("front")))
+ghost |= ring
+# ...whose low frequencies come from the wallpaper beyond FINIAL_CLEAR photo px of the finials (some raws drew a soft
+# shadow round the left finial, out to about 10 px, that an inpaint from the ring's edge carries in).
+far_f = np.ones((H, W), bool)
+for nm in ("finial-left", "finial-right"):
+    far_f &= cv2.distanceTransform((~part(nm)).astype(np.uint8), cv2.DIST_L2, 5) > FINIAL_CLEAR * W / PW
+for x0, y0, x1, y1 in PRINT_AS_OBJECT:
+    ghost[round(y0 * H / PH):round(y1 * H / PH), round(x0 * W / PW):round(x1 * W / PW)] |= wall[round(y0 * H / PH):round(y1 * H / PH), round(x0 * W / PW):round(x1 * W / PW)]
 known = wall & ~ghost
 low = cv2.inpaint(warped.clip(0, 255).astype(np.uint8), (~known).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
 near_known, _ = nearest(known)
@@ -208,8 +239,16 @@ py, px = np.mgrid[0:H, 0:W]
 ry, rx = np.clip(2 * qy - py, 0, H - 1), np.clip(2 * qx - px, 0, W - 1)
 mir = np.where(known[ry, rx][..., None], warped[ry, rx], warped[qy, qx])
 blur = lambda im: cv2.GaussianBlur(im, (0, 0), 1.6)
-fill = blur(low) + (mir - blur(mir))
-soft = cv2.GaussianBlur(ghost.astype(np.float32), (0, 0), 0.8)[..., None] * wall[..., None]
+fine = mir - blur(mir)
+# In the finial rings the mirrored texture can bring the raw's own crescent back from beyond the ring: grain only (+-6).
+fine = np.where(ring[..., None], np.clip(fine, -6, 6), fine)
+src_f = (wall & far_f & ~ghost).astype(np.float32)
+low_f = cv2.GaussianBlur(warped * src_f[..., None], (0, 0), 6) / np.maximum(cv2.GaussianBlur(src_f, (0, 0), 6), 1e-4)[..., None]
+low = np.where(ring[..., None], low_f, low)
+fill = blur(low) + fine
+soft = cv2.GaussianBlur(ghost.astype(np.float32), (0, 0), 0.8)
+soft = np.maximum(soft, np.minimum(1, 1.6 * cv2.GaussianBlur(ring.astype(np.float32), (0, 0), 2.5)))  # the rings fade out over ~4 px
+soft = soft[..., None] * (wall | ring)[..., None]
 out = warped * (1 - soft) + fill * soft
 
 # 3. Colour match (opt-in per look, MATCH = {look: strength} in items/wall.py), for a look whose model raws keep
