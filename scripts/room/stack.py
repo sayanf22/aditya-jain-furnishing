@@ -119,7 +119,8 @@ PARTS = {
          "clip": [[(560, 15), (620, 15), (620, 47), (560, 47)], [(620, 28.5), (658, 28.5), (658, 47), (620, 47)], [(658, 15), (722, 15), (722, 47), (658, 47)],
                   [(722, 15), (955, 15), (955, 37.5), (722, 37.5)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]]},
         # A printed leaf (cream outline, on the print's branch) lies over the plant's upper-left leaf: it stays wall.
-        {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF]},
+        {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF],
+         "not_red": True},
         # Under the top the key kept the print between the legs (sage leaves, pink flowers): the cut is clipped to
         # the legs there (CLIP_LEFT).
         # the legs there (CLIP_LEFT). Over the skirting GrabCut drops the back leg (x 403-416, lit 110 on its left to 30
@@ -248,6 +249,13 @@ def cut_part(part):
         fg &= fill_polys(part["clip"], box)
     if part.get("exclude"):
         fg &= ~fill_polys(part["exclude"], box)
+    if part.get("not_red"):
+        # The print's red and pink flowers, its peach ground and its red-brown stems, which the key kept between
+        # the plant's leaves and stems: hue within 36 degrees of red (OpenCV 0-18, 160-180) at saturation >= 60
+        # and value >= 40. The plant itself is green to yellow (hue 25 and up).
+        hsv = cv2.cvtColor(P2[y0 * S:y1 * S, x0 * S:x1 * S], cv2.COLOR_BGR2HSV)
+        fg &= ~(((hsv[..., 0] <= 18) | (hsv[..., 0] >= 160)) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 40))
+        fg = keep_traced(fg, trace)
     if part.get("add"):
         fg |= fill_polys(part["add"], box)
     moved = int((fg ^ trace).sum() / S / S)
