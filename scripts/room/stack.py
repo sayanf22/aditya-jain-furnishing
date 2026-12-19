@@ -61,12 +61,24 @@ def ellipse(cx, cy, a, b, n=48, t0=0.0, t1=2 * np.pi):
 
 
 def ottoman():
-    """Top rim (the back half of the top ellipse), straight sides, the front half of the bottom ellipse."""
+    """Top rim (the back half of the top ellipse), straight sides, the front half of the bottom ellipse.
+    Both curves are least-squares fits to the photo's edge, per column half way between the levels 2-4 px inside and
+    4-8 px outside (top: luminance or yellowness, whichever differs more, over the 255 columns not next to the tray
+    group, rms 0.96 px with the tilt; bottom: yellowness, base band to contact shadow, 379 columns, rms 0.35 px).
+    The earlier 715 - 48 / 815 + 47 ellipses sat about 6 px low on the top (7-11 px at x 645-700) and up to 13 px
+    low on the bottom, so GrabCut stopped at GC_BAND there: a 1-2 px strip of the lit rim at x 662-736 stayed rug
+    or sofa (its colour went into their back fill and showed as a mustard line under every new ottoman look)."""
     cx, a = 834.0, 192.0
     u = np.linspace(-1, 1, 41)
-    top = [(cx + a * v, 715 - 48 * np.sqrt(max(0.0, 1 - v * v))) for v in u]
-    bottom = [(cx + a * v, 815 + 47 * np.sqrt(max(0.0, 1 - v * v))) for v in u[::-1]]
+    top = [(cx + a * v, 708.9 - 48 * np.sqrt(max(0.0, 1 - v * v)) + 0.96 * v) for v in u]
+    bottom = [(cx + a * v, 802.9 + 57.9 * np.sqrt(max(0.0, 1 - v * v))) for v in u[::-1]]
     return top + bottom
+
+
+# At the top rim's right end a streak of the rug's lit fibres (luminance 240, yellowness 25-35 like the rug's, the
+# rim's is 80 and up) touches the ottoman; GrabCut took 11 px of it at x 1024-1027, y 711-713. It stays rug: the
+# edge is at x 1023.5 there, as in the rows above and below.
+OTTOMAN_CORNER = [(1024, 711), (1031, 711), (1031, 713.5), (1024, 713.5)]
 
 
 # Hand-traced outlines, photo px (1672x941), read off 3x gridded crops.
@@ -109,7 +121,7 @@ PARTS = {
     "rug": [{"name": "rug", "polys": [RUG]}],
     "curtains": [{"name": "left", "polys": [CURTAINS["left"]]}, {"name": "right", "polys": [CURTAINS["right"]]}],
     "sofa": [{"name": "sofa", "polys": [SOFA]}],
-    "ottoman": [{"name": "ottoman", "polys": [ottoman()]}],
+    "ottoman": [{"name": "ottoman", "polys": [ottoman()], "exclude": [OTTOMAN_CORNER]}],
     "front": [
         # The rod, rings and finials are black on a light ground: the cut is narrowed to the pixels darker than
         # half way (max channel < DARK), with the finials' highlights filled in.
