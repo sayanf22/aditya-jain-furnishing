@@ -82,6 +82,15 @@ FLOWERS = [(752, 615), (756, 603), (765, 594), (777, 586), (790, 580), (805, 579
 TRAY = [ellipse(836.5, 690, 102, 28.5, 64), [(861, 646), (865, 642), (897, 642), (901, 646), (901, 684), (861, 684)], [(822, 673), (914, 673), (914, 703), (822, 703)]]
 LEGS_LEFT = [[(367, 586), (381, 586), (359, 684), (347, 684)], [(388, 586), (403, 586), (402, 691), (390, 691)], [(419, 586), (433, 586), (446, 683), (434, 683)], [(403, 586), (414, 586), (413, 668), (404, 668)]]
 LEGS_RIGHT = [[(1229, 586), (1243, 586), (1251, 690), (1239, 690)], [(1251, 586), (1261, 586), (1261, 672), (1252, 672)], [(1268, 586), (1282, 586), (1300, 686), (1288, 686)]]
+# Between a table's top (down to y 590) and the skirting only the legs stay in front, each traced 1-1.5 px wide of
+# the wood on 6x crops: left table, front-left leg | front-middle and back legs | front-right leg; right table,
+# front-left and back legs | front-right leg. The dark red strip left of the right table's legs is the print's
+# stem (it stops at the skirting). The key and GrabCut still set the legs' own edges inside these.
+CLIP_LEFT = [[(320, 550), (460, 550), (460, 590), (320, 590)], [(320, SKIRT_TOP), (460, SKIRT_TOP), (460, 700), (320, 700)],
+             [(365, 589), (382, 589), (372.5, 634.5), (355.5, 634.5)], [(387.5, 589), (415.5, 589), (415.5, 634.5), (388, 634.5)],
+             [(418, 589), (434.5, 589), (441.5, 634.5), (425, 634.5)]]
+CLIP_RIGHT = [[(1210, 550), (1330, 550), (1330, 590), (1210, 590)], [(1210, SKIRT_TOP), (1330, SKIRT_TOP), (1330, 700), (1210, 700)],
+              [(1238.5, 589), (1261, 589), (1262, 634.5), (1239, 634.5)], [(1268, 589), (1282, 589), (1291.5, 634.5), (1277, 634.5)]]
 PRINTED_LEAF = [(314, 285), (318, 281), (323, 278.5), (330, 278), (336, 279.5), (342, 283), (347, 287), (351, 291), (353, 294.5), (350, 296.5), (345, 296.5),
                 (338, 295), (330, 293), (323, 291), (316, 289)]
 SHADE = [(1196.5, 317.8), (1268.2, 317.8), (1279.8, 376.2), (1185.5, 376.2)]
@@ -111,14 +120,19 @@ PARTS = {
                   [(722, 15), (955, 15), (955, 37.5), (722, 37.5)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]]},
         # A printed leaf (cream outline, on the print's branch) lies over the plant's upper-left leaf: it stays wall.
         {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF]},
-        {"name": "left-table", "key": True, "env": [[(332, 560), (447, 560), (447, SKIRT_TOP), (332, SKIRT_TOP)]], "below": LEGS_LEFT},
+        # Under the top the key kept the print between the legs (sage leaves, pink flowers): the cut is clipped to
+        # the legs there (CLIP_LEFT).
+        # the legs there (CLIP_LEFT). Over the skirting GrabCut drops the back leg (x 403-416, lit 110 on its left to 30
+        # on its right, its foot at y 668), so it is added there.
+        {"name": "left-table", "key": True, "env": [[(332, 560), (447, 560), (447, SKIRT_TOP), (332, SKIRT_TOP)]], "below": LEGS_LEFT, "clip": CLIP_LEFT,
+         "add": [[(402.5, 633.5), (416.5, 633.5), (416.5, 668.5), (402.5, 668.5)]]},
         # The shade is cream on the peach print, too close for the key's edge: it is the trapezoid measured off the
         # photo's B-R and B profiles; below it the cut keeps only the pole and its fitting.
         {"name": "lamp", "key": True, "env": [[(1180, 310), (1286, 310), (1286, 385), (1247, 385), (1247, 497), (1221, 497), (1221, 385), (1180, 385)]],
          "clip": [SHADE, [(1216, 376), (1250, 376), (1250, 500), (1216, 500)]], "exclude": [POT_TOP], "add": [SHADE]},
         {"name": "pot-plant", "key": True, "env": [[(1200, 474), (1293, 474), (1293, 574), (1220, 574), (1220, 517), (1215, 509), (1200, 504)]],
          "exclude": [POT_TOP]},
-        {"name": "right-table", "key": True, "env": [[(1219, 558), (1318, 558), (1318, SKIRT_TOP), (1219, SKIRT_TOP)]], "below": LEGS_RIGHT},
+        {"name": "right-table", "key": True, "env": [[(1219, 558), (1318, 558), (1318, SKIRT_TOP), (1219, SKIRT_TOP)]], "below": LEGS_RIGHT, "clip": CLIP_RIGHT},
         {"name": "sofa-legs", "polys": [[(465, 679), (491, 679), (491, 698), (465, 698)], [(1176, 679), (1202, 679), (1202, 698), (1176, 698)]]},
         {"name": "flowers", "polys": [FLOWERS]},
         {"name": "tray", "polys": TRAY},
