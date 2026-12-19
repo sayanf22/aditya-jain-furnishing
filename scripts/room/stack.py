@@ -85,6 +85,16 @@ OTTOMAN_CORNER = [(1024, 711), (1031, 711), (1031, 713.5), (1024, 713.5)]
 # Curtain panels: panels.mjs scaled to the photo is a box with a margin (left 577-726, right 949-1097, y 35-445);
 # the panels' own edges, read off 3x crops, sit 3-9 px inside it.
 CURTAINS = {"left": [(580.5, 33), (720, 33), (720, 447), (580.5, 447)], "right": [(957, 33), (1088.5, 33), (1088.5, 447), (957, 447)]}
+# The outer hems below the headings, fitted to the photo's column profiles where no print touches them: both panels
+# flare a little towards the floor. Left: the first curtain column is 583 at y 133, 581 at 253, 579.6 at 373 and
+# 579 at 413. Right: the last one ends at 1093.5 at y 130, 1095 at 245 (the hem's shadow line at 1095-1096 is the
+# wall's) and 1098 at 380-440 (the print is cut straight at 1097, from 1098-1099). Per side: (clip, add) polygons; the add is the 12 px of fabric inside the hem, where GrabCut left wall slivers.
+HEM_L = lambda y: 583 - (y - 133) * 0.0143
+HEM_R = lambda y: 1093.5 + (y - 130) * 0.0145
+HEM = {"left": ([(560, 15), (740, 15), (740, 447), (HEM_L(447), 447), (HEM_L(100), 100), (560, 100)],
+                [(HEM_L(100), 100), (HEM_L(100) + 12, 100), (HEM_L(447) + 12, 447), (HEM_L(447), 447)]),
+       "right": ([(940, 15), (1110, 15), (1110, 130), (HEM_R(130), 130), (HEM_R(447), 447), (940, 447)],
+                 [(HEM_R(130) - 12, 130), (HEM_R(130), 130), (HEM_R(447), 447), (HEM_R(447) - 12, 447)])}
 SOFA = [(537, 460), (538, 450), (542, 445), (550, 443), (650, 442), (750, 442), (825, 443), (832, 446), (836, 451), (840, 446), (847, 443), (950, 442), (1050, 442),
         (1122, 443), (1128, 446), (1131, 452), (1132, 470), (1133, 500), (1180, 501), (1206, 504), (1214, 509), (1218, 517), (1219, 560), (1219, 640), (1218, 672),
         (1214, 679), (1205, 681), (500, 681), (460, 681), (452, 679), (448, 672), (447.5, 640), (447.5, 530), (449, 518), (454, 511), (463, 506), (480, 502), (510, 500), (536, 500)]
@@ -119,7 +129,10 @@ PARTS = {
     "back": [{"name": "skirting", "nogc": True, "polys": [[(0, SKIRT_TOP + 1), (1672, SKIRT_TOP + 1), (1672, 663.5), (0, 663.5)]]},
              {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]]}],
     "rug": [{"name": "rug", "polys": [RUG]}],
-    "curtains": [{"name": "left", "polys": [CURTAINS["left"]]}, {"name": "right", "polys": [CURTAINS["right"]]}],
+    # Below the heading each panel's outer hem is the straight line HEM (GrabCut bulged the left one 5-6 px into the
+    # print's flowers at y 175-210 and 280-330, and stopped the right one 5-6 px inside its hem below y 355).
+    "curtains": [{"name": "left", "polys": [CURTAINS["left"]], "clip": [HEM["left"][0]], "add": [HEM["left"][1]]},
+                 {"name": "right", "polys": [CURTAINS["right"]], "clip": [HEM["right"][0]], "add": [HEM["right"][1]]}],
     "sofa": [{"name": "sofa", "polys": [SOFA]}],
     "ottoman": [{"name": "ottoman", "polys": [ottoman()], "exclude": [OTTOMAN_CORNER]}],
     "front": [
@@ -132,7 +145,7 @@ PARTS = {
                   [(722, 15), (955, 15), (955, 37.5), (722, 37.5)], [(955, 15), (1107, 15), (1107, 47), (955, 47)]]},
         # A printed leaf (cream outline, on the print's branch) lies over the plant's upper-left leaf: it stays wall.
         {"name": "plant", "key": True, "env": [[(283, 264), (488, 264), (488, 494), (446, 499), (446, 570), (288, 570)]], "exclude": [PRINTED_LEAF],
-         "not_red": True},
+         "not_red": True, "not_red_to": 566},
         # Under the top the key kept the print between the legs (sage leaves, pink flowers): the cut is clipped to
         # the legs there (CLIP_LEFT).
         # the legs there (CLIP_LEFT). Over the skirting GrabCut drops the back leg (x 403-416, lit 110 on its left to 30
@@ -265,8 +278,10 @@ def cut_part(part):
         # The print's red and pink flowers, its peach ground and its red-brown stems, which the key kept between
         # the plant's leaves and stems: hue within 36 degrees of red (OpenCV 0-18, 160-180) at saturation >= 60
         # and value >= 40. The plant itself is green to yellow (hue 25 and up).
+        # Only above NOT_RED_TO: lower down it took the left table's orange rim (y 569-570).
         hsv = cv2.cvtColor(P2[y0 * S:y1 * S, x0 * S:x1 * S], cv2.COLOR_BGR2HSV)
-        fg &= ~(((hsv[..., 0] <= 18) | (hsv[..., 0] >= 160)) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 40))
+        rows = (np.arange(y0 * S, y1 * S) < part.get("not_red_to", H) * S)[:, None]
+        fg &= ~(((hsv[..., 0] <= 18) | (hsv[..., 0] >= 160)) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 40) & rows)
         fg = keep_traced(fg, trace)
     if part.get("add"):
         fg |= fill_polys(part["add"], box)

@@ -3,7 +3,8 @@
 #   1. Align the raw (ECC translation at request scale) on the request area around the item.
 #   2. Map it into the photo: a whole-photo request is scaled up with lanczos and sharpened (sharp, as
 #      build-room.mjs did); a crop request is scaled down into its crop.
-#   3. RING: match exposure per channel in a ring 4-12 px outside the item, where the raw kept the photo.
+#   3. RING: match exposure per channel in a ring 4-12 px outside the item, where the raw kept the photo
+#      (RING = "lum": one luminance gain for all three channels).
 #   4. Light pass (build-room.mjs compose()): the original's broad light over its shade, to the power
 #      s = LIGHT[look], brightens the new material. broad is a blur 16 (BROAD 'blur16') or, for patterned
 #      items, a 2-D quadratic fit over the item (BROAD 'fit2'), so the old pattern does not print through.
@@ -139,6 +140,10 @@ def build_look(look, s):
         cv2.drawContours(region, [c for c in cs if cv2.contourArea(c) > 200], -1, 1, cv2.FILLED)
         ring = ll.dil(region, 12) & ~ll.dil(region, 4) & (diff < 30) & area
         gain = np.array([np.median(ph[..., c][ring]) / max(np.median(gen[..., c][ring]), 1) for c in range(3)], np.float32)
+        if cfg.RING == "lum":
+            # Opt-in (RING = "lum"): one gain from the ring's luminance, so the ring matches exposure only and keeps the
+            # raw's colour (the wall's ring lies on the objects in front of it, whose colour the model shifts on its own).
+            gain = np.full(3, np.median(lum(ph)[ring]) / max(np.median(lum(gen)[ring]), 1), np.float32)
         # A gain over 1 fades out above 200, so white yarn is not pushed flat to 255 (the striped look's
         # stripes were, 0.11% of the cushions, at the approved build's gain of 1.03).
         knee = 1 - np.clip((gen - 200) / 55, 0, 1) ** 2
