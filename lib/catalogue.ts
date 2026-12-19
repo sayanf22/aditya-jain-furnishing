@@ -3,8 +3,8 @@
 // pre-rendered, so visitors never wait on the database. The logic itself
 // (tree, photos) is in lib/catalogue-core.ts, which the Worker shares to
 // show saved photo changes at once (lib/live-images.ts).
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { build, catalogueStatements, type Catalogue, type CatRow, type ImgRow, type ProdRow, type SubRow } from "./catalogue-core";
+import { cfEnv } from "./cf-env";
 import { buildMediaIndex, type MediaIndex, type MediaRow } from "./media";
 
 export * from "./catalogue-core";
@@ -20,7 +20,7 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
 
 /** The `media` table: widths and shape of every uploaded photo. */
 export const getMediaIndex = once(async (): Promise<MediaIndex> => {
-  const { env } = await getCloudflareContext({ async: true });
+  const env = await cfEnv();
   const { results } = await env.DB.prepare("SELECT key, widths, width, height FROM media").all<MediaRow>();
   return buildMediaIndex(results);
 });
@@ -28,7 +28,7 @@ export const getMediaIndex = once(async (): Promise<MediaIndex> => {
 export const getCatalogue = once(load);
 
 async function load(): Promise<Catalogue> {
-  const { env } = await getCloudflareContext({ async: true });
+  const env = await cfEnv();
   const [cats, subs, prods, imgs, media] = await env.DB.batch(catalogueStatements(env.DB));
   return build(cats.results as CatRow[], subs.results as SubRow[], prods.results as ProdRow[], imgs.results as ImgRow[], media.results as MediaRow[]);
 }
