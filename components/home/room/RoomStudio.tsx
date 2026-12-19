@@ -344,7 +344,9 @@ export function RoomStudio({ room, whatsappBase }: Props) {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          {/* minmax(0, 1fr) on phones too: the single column may shrink below the panel's natural width (at 320 px
+              the swatch grid is wider than the column, and the room's -mx-3 frame then sticks out 2 px). */}
+          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
             {/* The room: 16:9 from 640 px; on phones 4:3 and zoomed in (PHONE_ZOOM), using the full width of
                 the beige box. Everything placed on the photo is inside the stage, the photo's own 16:9. */}
             <div className="-mx-3 sm:mx-0" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>

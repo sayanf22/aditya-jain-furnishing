@@ -134,7 +134,8 @@ export function SiteHeader({ brand, phoneHref, whatsappHref, address }: Props) {
               button that opens into a pill on hover (or keyboard focus) and
               its "Enquire" label slides in; its aria-label names it for
               screen readers and touch screens. */}
-          <div className="flex items-center justify-end gap-2 sm:gap-2.5">
+          {/* 6 px between the buttons below 360 px: the header's three columns are 2 px too wide at 320 px otherwise. */}
+          <div className="flex items-center justify-end gap-1.5 min-[360px]:gap-2 sm:gap-2.5">
             {phoneHref && (
               <a
                 href={phoneHref}
