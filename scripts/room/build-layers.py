@@ -199,8 +199,10 @@ def write(look):
     cv2.imwrite(f"{OUT}/layer-{look}.png", cv2.cvtColor(rgba8, cv2.COLOR_RGBA2BGRA))
     final = ll.compose(st, ph, {item: look})  # reads the layer PNG just written, and the edge layers
     cv2.imwrite(f"{OUT}/final-{look}.png", final.clip(0, 255).round().astype(np.uint8))
-    # Each width as a straight-alpha PNG, then sharp encodes them all with the item's ENCODE options
+    # Each width as a straight-alpha PNG, then sharp encodes them all with the item's ENCODE options, or the
+    # look's own (opt-in, ENCODE_LOOK = {look: options}, for a look the item's options leave above p99 8)
     # (PIL cannot do sharp RGB->YUV or near-lossless).
+    enc = getattr(cfg, "ENCODE_LOOK", {}).get(look, cfg.ENCODE)
     pairs = []
     for w in ll.WIDTHS:
         if w == W:
@@ -211,7 +213,7 @@ def write(look):
         src = f"{OUT}/enc-{look}-{w}.png"
         cv2.imwrite(src, cv2.cvtColor(ll.to_rgba8(r, al), cv2.COLOR_RGBA2BGRA))
         pairs += [src, f"{PUB}/{look}-{w}.webp"]
-    subprocess.run(["node", "-e", ENC, json.dumps(cfg.ENCODE), *pairs], check=True)
+    subprocess.run(["node", "-e", ENC, json.dumps(enc), *pairs], check=True)
     sizes = [f"{w}: {os.path.getsize(f'{PUB}/{look}-{w}.webp') / 1024:.1f} KB" for w in ll.WIDTHS]
     swatch(final, look, f"{PUB}/{look}-swatch.webp")
     with open(f"{OUT}/build-{look}.json", "w") as fh:

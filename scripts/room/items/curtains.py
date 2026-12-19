@@ -27,6 +27,9 @@ RING = False  # build-room.mjs never matched exposure; the approved looks stay a
 # sharp WebP options for the look layers: q92 with sharp RGB->YUV keeps every curtain look within p99 8
 # of its final (q88: the grey-green weave p99 12).
 ENCODE = {"quality": 92, "smartSubsample": True}
+# Per look (build-layers.py ENCODE_LOOK): the fuchsia velvet's saturated pinks stay p99 10 even at q97 (43 KB at 1672);
+# near-lossless 40 keeps it p99 4 at 56 KB.
+ENCODE_LOOK = {"velvet-fuchsia": {"nearLossless": True, "quality": 40}}
 SWATCH = (614, 157, 708, 251)  # build-room.mjs: (470 sx, 120 sy) and 72 s1, the left panel's lit middle
 PROFILE = {"cols": [(577, 60, 726, 400), (950, 60, 1097, 400)]}  # curtain-checks.py
 # Outer and inner edges of both panels, the heading under the rod, the hems behind the sofa (curtain-checks.py).
