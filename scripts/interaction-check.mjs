@@ -11,8 +11,8 @@
 //     in its next look, smoothly, with nothing drawn over it, and opens it in
 //     the panel; the edge layers show while any item shows a new look; every
 //     swatch shows its look, Enquire names it, View goes to its collection; a
-//     look stays when another item changes; 16:9 on every screen, so on a
-//     phone the whole room is in view (no panning), with phone-sized files
+//     look stays when another item changes; 16:9 from 640 px, and on a
+//     phone 4:3 zoomed in with the sides cut off (no panning), with phone-sized files
 //   - no <video> anywhere
 //   - enquiry form errors, B2B firm field and submit
 //   - phone menu opens and closes
@@ -100,7 +100,8 @@ async function devtools(page) {
 const STACK = JSON.parse(readFileSync(new URL("../components/home/room/layers.json", import.meta.url), "utf8"));
 const EDGE_IDS = STACK.objects.filter((o) => o.edge).map((o) => o.id);
 // A point inside each item, in photo px (1672 x 941), away from its tap point.
-const TAPS = { curtains: [1032, 287], cushions: [640, 530], sofa: [840, 505], ottoman: [700, 800], rug: [300, 850], wall: [200, 150] };
+// Inside the part a phone shows too (the phone cuts about 209 photo px off each side).
+const TAPS = { curtains: [1032, 287], cushions: [640, 530], sofa: [840, 505], ottoman: [700, 800], rug: [340, 850], wall: [300, 120] };
 // Where each item's View link goes (null: no link, the client has not chosen a collection yet).
 const COLLECTIONS = { curtains: "/collection/curtains-blinds", cushions: "/collection/cushions", sofa: "/collection/upholstery-fabric", ottoman: null, rug: "/collection/carpets-mats", wall: "/collection/wallpaper" };
 // A look layer or an edge layer file (not the base photo, not a swatch).
@@ -110,8 +111,9 @@ const roomItems = (room) =>
   room.locator("[data-element]").evaluateAll((els) =>
     els.map((e) => ({ slug: e.dataset.element, looks: [...e.querySelectorAll('[role="radio"][data-look]')].map((r) => r.dataset.look) })),
   );
-function roomTools(page, room, frameBox) {
-  const onPhoto = ([x, y]) => [frameBox.x + (x / STACK.photo[0]) * frameBox.width, frameBox.y + (y / STACK.photo[1]) * frameBox.height];
+// `stageBox`: the photo's own 16:9 box (.room-stage), which on phones is wider than the frame.
+function roomTools(page, room, stageBox) {
+  const onPhoto = ([x, y]) => [stageBox.x + (x / STACK.photo[0]) * stageBox.width, stageBox.y + (y / STACK.photo[1]) * stageBox.height];
   // The layer on top of an item ("none": the client's own, the photo itself).
   const topOf = (item) =>
     room.locator(`img.room-layer[data-item="${item}"]`).evaluateAll((els) => els.filter((e) => e.style.opacity === "1").sort((a, b) => b.style.zIndex - a.style.zIndex)[0]?.dataset.layer ?? "none");
@@ -337,7 +339,7 @@ function roomTools(page, room, frameBox) {
   const photos = await room.locator("img.room-photo").evaluateAll((els) => els.map((e) => ({ file: e.currentSrc.split("/").pop(), ok: e.complete && e.naturalWidth > 0 })));
   ok("room is the photo (no drawing), one photo, it loads", svgs === 0 && photos.length === 1 && photos.every((p) => p.ok), JSON.stringify(photos));
   const items = await roomItems(room);
-  const R = roomTools(page, room, frameBox);
+  const R = roomTools(page, room, await room.locator(".room-stage").boundingBox());
   ok("room lists every item that has a look besides its own", items.length >= 2 && items.every((i) => i.looks.length > 1), items.map((i) => `${i.slug}:${i.looks.length}`).join(", "));
   // Nothing of the layers loads with the page (the swatches of the open panel may).
   const earlyLayers = await room.locator("img.room-layer").count();
@@ -579,17 +581,28 @@ function roomTools(page, room, frameBox) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok("no sideways page scroll on phone", overflow <= 0, `${overflow}px extra`);
 
-  // Phone: the room photo is 16:9 like on a desktop, every tap point is inside it and clear of the
-  // others, the photo and layers are phone-sized files, a finger on each item changes it, and the
-  // room causes no sideways page scroll (at 390 px and at 360 px).
+  // Phone: the room is zoomed in (the client's choice, 19 Dec 2026): a 4:3 frame with the photo's 16:9
+  // stage as tall as it and centred, so the sides are cut off. Every tap point is inside the frame and
+  // clear of the others, the photo and layers are phone-sized files, a finger on each item changes it,
+  // and the room causes no sideways page scroll (at 390 px and at 360 px).
   const room = page.locator('section[aria-labelledby="room-title"]');
   await room.locator(".room-frame").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1200);
   const fb = await room.locator(".room-frame").boundingBox();
-  ok("phone: room frame is 16:9", Math.abs(fb.width / fb.height - 16 / 9) < 0.01, `${fb.width.toFixed(0)} x ${fb.height.toFixed(0)}`);
+  const sb = await room.locator(".room-stage").boundingBox();
+  ok("phone: room frame is 4:3", Math.abs(fb.width / fb.height - 4 / 3) < 0.01, `${fb.width.toFixed(0)} x ${fb.height.toFixed(0)}`);
+  const cut = [sb.x - fb.x, fb.x + fb.width - (sb.x + sb.width)];
+  ok(
+    "phone: the photo fills the frame's height, zoomed in and centred",
+    Math.abs(sb.height - fb.height) < 1 && Math.abs(sb.width / sb.height - STACK.photo[0] / STACK.photo[1]) < 0.01 && cut[0] < 0 && Math.abs(cut[0] - cut[1]) < 1,
+    `stage ${sb.width.toFixed(0)} x ${sb.height.toFixed(0)}, cut ${cut.map((c) => (-c).toFixed(1)).join(" / ")} px`,
+  );
   const items = await roomItems(room);
-  const R = roomTools(page, room, fb);
+  const R = roomTools(page, room, sb);
   const dots = await room.locator("[data-spot] > span.relative").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  // The whole 44 px tap area too, so no tap point is half cut off.
+  const areas = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  ok("phone: every tap point and its tap area are inside the frame", areas.length === items.length && areas.every(([l, t, r, b]) => l >= fb.x && r <= fb.x + fb.width && t >= fb.y && b <= fb.y + fb.height), JSON.stringify(areas.map((d) => d.map(Math.round))));
   ok("phone: every tap point is fully inside the room", dots.length === items.length && dots.every(([l, t, r, b]) => l >= fb.x && r <= fb.x + fb.width && t >= fb.y && b <= fb.y + fb.height), JSON.stringify(dots.map((d) => d.map(Math.round))));
   const spotCentres = await room.locator("[data-spot]").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
   const apart = Math.min(...spotCentres.flatMap((a, i) => spotCentres.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));

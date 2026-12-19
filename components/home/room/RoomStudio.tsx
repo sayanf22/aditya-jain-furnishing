@@ -93,28 +93,39 @@ const box = ([x0, y0, x1, y1]: Box) => ({
   height: `${((y1 - y0) / PH) * 100}%`,
 });
 const point = ([x, y]: number[]) => ({ left: `${(x / PW) * 100}%`, top: `${(y / PH) * 100}%` });
+// Phones (below 640 px) show the room zoomed in: the frame is 4:3 instead of 16:9 and the photo fills
+// its height, centred, so about an eighth of the photo is cut off on each side (the client's choice,
+// 19 Dec 2026: "a little zoom and big, if the image gets a little cut off it's okay"). `.room-stage` in
+// globals.css; every tap point stays inside the part that shows.
+const PHONE_ZOOM = PW / PH / (4 / 3);
 // The room column: the page width less the shell padding on phones (the room runs to the edge of the
-// beige box there), less the 22rem / 24rem panel and gaps from 1024 px. `share`: the part of the
-// photo's width an image covers.
+// beige box there, and the photo is PHONE_ZOOM times as wide), less the 22rem / 24rem panel and gaps
+// from 1024 px; from 640 px the frame is the photo's 16:9. `share`: the part of the photo's width an
+// image covers.
 const sizes = (share = 1) =>
   [
-    ["(min-width: 1280px) ", "100vw - 33rem"],
-    ["(min-width: 1024px) ", "100vw - 30rem"],
-    ["", "100vw - 1.5rem"],
+    ["(min-width: 1280px) ", "100vw - 33rem", 1],
+    ["(min-width: 1024px) ", "100vw - 30rem", 1],
+    ["(min-width: 640px) ", "100vw - 1.5rem", 1],
+    ["", "100vw - 1.5rem", PHONE_ZOOM],
   ]
-    .map(([media, w]) => `${media}calc(${share === 1 ? w : `(${w}) * ${share.toFixed(4)}`})`)
+    .map(([media, w, zoom]) => {
+      const k = (zoom as number) * share;
+      return `${media}calc(${Math.abs(k - 1) < 1e-4 ? w : `(${w}) * ${k.toFixed(4)}`})`;
+    })
     .join(", ");
 
-// Tap points, in photo px: each on its item, clear of the others and of the plant and lamp.
+// Tap points, in photo px: each on its item, clear of the others and of the plant and lamp, and with its
+// 44 px tap area inside the part of the photo a phone shows (x about 290 to 1380 at 360 px).
 const SPOTS: Record<Slug, number[]> = {
   curtains: [652, 248],
   cushions: [1002, 520],
-  // The left arm's front: on a phone the dot's 44 px tap area covers about 103 photo px round it, and on the
+  // The left arm's front: on a phone the dot's 44 px tap area covers about 75 photo px round it, and on the
   // left seat (575, 615) it took a finger on the left printed cushion.
   sofa: [474, 654],
   ottoman: [830, 790],
-  rug: [1380, 840],
-  wall: [1450, 240],
+  rug: [1300, 850],
+  wall: [1330, 230],
 };
 
 // The words for the listed items: "the curtains or the cushions", "the curtains, the cushions or the sofa".
@@ -293,16 +304,21 @@ export function RoomStudio({ room, whatsappBase }: Props) {
           </div>
 
           <div className="mt-10 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
-            {/* The room: 16:9 on every screen; on phones it uses the full width of the beige box. */}
+            {/* The room: 16:9 from 640 px; on phones 4:3 and zoomed in (PHONE_ZOOM), using the full width of
+                the beige box. Everything placed on the photo is inside the stage, the photo's own 16:9. */}
             <div className="-mx-3 sm:mx-0" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
               <div
                 ref={frame}
-                className={`room-frame relative aspect-[16/9] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}
+                className={`room-frame relative aspect-[4/3] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:aspect-[16/9] sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}
                 onPointerDown={(e) => touchAt(e.target)}
                 onPointerEnter={() => touch(ELEMENTS[active].slug)}
                 onFocus={(e) => touchAt(e.target)}
                 onKeyDown={(e) => touchAt(e.target)}
               >
+                {/* The stage: the photo's own 16:9 box, on which the photo, layers, tap areas and tap points
+                    are placed in shares of the photo. From 640 px it fills the frame; on phones it is as tall
+                    as the 4:3 frame and centred (cqh: the frame's height, a size container). */}
+                <div className="room-stage absolute inset-0 max-sm:right-auto max-sm:left-[calc(50%_-_50cqh*1672/941)] max-sm:w-[calc(100cqh*1672/941)]">
                 {/* The client's photo as it is. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -423,6 +439,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                     </button>
                   );
                 })}
+                </div>
 
                 <p
                   className="room-hint pointer-events-none absolute top-4 left-4 rounded-full bg-ivory/95 px-4 py-2 text-[0.8rem] font-medium text-ink shadow-[0_6px_20px_-10px_rgba(0,0,0,0.4)]"
