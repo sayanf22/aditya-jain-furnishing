@@ -132,7 +132,7 @@ export function Hero({ slides, eyebrow }: Props) {
       </div>
 
       {count > 1 && (
-        <div className="absolute inset-x-0 bottom-8 flex items-center justify-center gap-1 sm:bottom-10">
+        <div className="absolute inset-x-0 bottom-6 flex items-center justify-center sm:bottom-8">
           {slides.map((slide, i) => (
             <button
               key={slide.href}
@@ -140,7 +140,7 @@ export function Hero({ slides, eyebrow }: Props) {
               onClick={() => setActive(i)}
               aria-label={`Show slide ${i + 1} of ${count}`}
               aria-current={i === active}
-              className="group flex h-8 items-center justify-center px-1.5"
+              className="group flex h-11 items-center justify-center px-2.5"
             >
               <span
                 className={`relative block h-[5px] overflow-hidden rounded-full transition-[width,background-color] duration-500 ease-[var(--ease-out-soft)] ${

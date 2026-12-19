@@ -33,7 +33,9 @@ export function Counts({ types: t, designs: d, className = "" }: { types: number
 export function Breadcrumbs({ trail }: { trail: { name: string; href: string }[] }) {
   const items = [{ name: "Collection", href: "/collection" }, ...trail];
   return (
-    <nav aria-label="Breadcrumb" className="no-scrollbar -mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+    // The sideways scroll box clips what is outside it, so on phones it has 12 px of room above and
+    // below (and the same taken off its margin): the links' 44 px touch area fits inside it.
+    <nav aria-label="Breadcrumb" className="no-scrollbar -mx-5 overflow-x-auto px-5 max-sm:-my-3 max-sm:py-3 sm:mx-0 sm:px-0">
       <ol className="flex items-center gap-1.5 text-[0.82rem] whitespace-nowrap text-muted">
         {items.map((t, i) => {
           const last = i === items.length - 1;

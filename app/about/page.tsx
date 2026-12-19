@@ -16,7 +16,7 @@ import { SiteLink } from "@/components/SiteLink";
 import { ArrowRightIcon, ArrowUpRightIcon, ChevronDownIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "@/components/icons";
 import { Words } from "@/components/Words";
 import { enquiryMessage, mapsLink, phoneLink, whatsappLink } from "@/lib/contact";
-import { collectionCount, contactFrom, getCategories, getSettings, getSitePhotos, namesInText, sentenceCase } from "@/lib/content";
+import { collectionCount, contactFrom, getCategories, getSettings, getSitePhotos, namesInText } from "@/lib/content";
 import { pageMeta } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMeta(
     "/about",
     "About Us",
-    `Delta Furnishings: fabrics and home furnishings in Kirti Nagar, New Delhi. ${sentenceCase(namesInText(categories))}, for homes, interior designers, architects, businesses and projects.`,
+    `About Delta Furnishings, Kirti Nagar, New Delhi: ${namesInText(categories)}, for homes, interior designers, architects and businesses.`,
   );
 }
 const delay = (n: number) => ({ ["--reveal-delay" as string]: n });

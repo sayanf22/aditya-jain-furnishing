@@ -6,8 +6,8 @@ import { RevealObserver } from "@/components/RevealObserver";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { GOOGLE_LISTING_URL, enquiryMessage, phoneLink, whatsappLink } from "@/lib/contact";
-import { contactFrom, getCategories, getSettings, namesInText, sentenceCase } from "@/lib/content";
-import { absoluteUrl, jsonLd, OG_IMAGE, SHOWROOM_GEO, SITE_URL } from "@/lib/site";
+import { contactFrom, getCategories, getSettings, namesInText } from "@/lib/content";
+import { absoluteUrl, clip, jsonLd, OG_IMAGE, SHOWROOM_GEO, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 // Self-hosted at build time by next/font: regular to semibold, upright only.
@@ -23,7 +23,8 @@ const SITE_DESCRIPTION = "Your destination for fabrics and home furnishings in K
 
 export async function generateMetadata(): Promise<Metadata> {
   const categories = await getCategories();
-  const description = `${SITE_DESCRIPTION} ${sentenceCase(namesInText(categories))}. Enquire or call the showroom.`;
+  // The search-result text: about 155 characters, the collections named in it (clip in lib/site.ts).
+  const description = clip(`Fabrics and home furnishings in Kirti Nagar, New Delhi: ${namesInText(categories)}. Visit the showroom or enquire.`);
   return {
     // Every page's canonical address and link previews use the one public host (lib/site.ts).
     metadataBase: new URL(SITE_URL),

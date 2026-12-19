@@ -128,7 +128,7 @@ function CategoryCard({ category, index, slider }: { category: Category; index: 
                     <a
                       href={s.href}
                       draggable={false}
-                      className="block rounded-full border border-white/45 bg-black/20 px-3 py-1 text-[0.76rem] whitespace-nowrap transition-colors duration-300 hover:border-white hover:bg-white hover:text-ink"
+                      className="block rounded-full border border-white/45 bg-black/20 px-3 py-1 text-[0.76rem] whitespace-nowrap transition-colors pointer-coarse:px-3.5 pointer-coarse:py-2 duration-300 hover:border-white hover:bg-white hover:text-ink"
                     >
                       {s.name}
                     </a>

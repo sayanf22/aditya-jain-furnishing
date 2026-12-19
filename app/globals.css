@@ -1489,3 +1489,26 @@ address {
     transition: none;
   }
 }
+
+/* Touch screens: small text links get a hit area of at least 44 px tall (centred on the link, a little
+   wider than it) without moving anything on the page. The footer's links, the breadcrumb, the "Read
+   more" and "See everything" style links on the public pages. Buttons already have their own size. */
+@media (pointer: coarse) {
+  footer a:not(.btn),
+  nav[aria-label="Breadcrumb"] a,
+  main a:has(> .link-line),
+  main summary {
+    position: relative;
+  }
+  footer a:not(.btn)::after,
+  nav[aria-label="Breadcrumb"] a::after,
+  main a:has(> .link-line)::after,
+  main summary::after {
+    content: "";
+    position: absolute;
+    inset-inline: -0.4rem;
+    top: 50%;
+    height: max(100%, 2.75rem);
+    translate: 0 -50%;
+  }
+}

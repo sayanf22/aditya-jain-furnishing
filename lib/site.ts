@@ -19,13 +19,27 @@ export const OG_IMAGE = { url: "/brand/logo-color.webp", width: 600, height: 209
  * description and address. (Next.js replaces, not merges, a nested openGraph object, so each page
  * sets the whole thing.)
  */
-export function pageMeta(path: string, title: string, description: string): Metadata {
+export function pageMeta(path: string, title: string, rawDescription: string): Metadata {
+  const description = clip(rawDescription);
   return {
     title,
     description,
     alternates: { canonical: path },
     openGraph: { type: "website", siteName: "Delta Furnishings", locale: "en_IN", url: path, title: `${title} | Delta Furnishings`, description, images: [OG_IMAGE] },
+    // Set per page too, or a page's link preview would carry the Home page's words.
+    twitter: { card: "summary", title: `${title} | Delta Furnishings`, description },
   };
+}
+
+/**
+ * A search-result description: Google shows about 155 to 160 characters, so a longer text is cut at the
+ * last whole word and ends with "…". Shorter text is returned as it is.
+ */
+export function clip(text: string, max = 158): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:.\s]+$/, "")}…`;
 }
 
 /** Absolute address of a path on the site. */
