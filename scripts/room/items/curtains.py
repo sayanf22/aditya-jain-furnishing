@@ -3,11 +3,12 @@
 REQUEST = "photo"
 SRC_DIR = ".stock/room"
 ORIG = "peach"
-# Only the client's own fabrics (decisions.md): sage was made from text and is gone. arcs-beige is held back
-# (fidelity check, 19 Dec 2026): its arcs repeat about every 0.5 m down the panel, where the thread pitch in
-# Polyester.png (12-13 px a thread against 20 px in Polyester (1)) puts the client's at about 15-25 cm; it waits
-# for a stricter request, its raw and LIGHT stay.
-LOOKS = ["weave-beige", "weave-green", "jacquard-blue", "jacquard-taupe", "crosshatch-grey", "velvet-fuchsia", "velvet-green"]
+# Only the client's own fabrics (decisions.md): sage was made from text and is gone. arcs-beige (fidelity check,
+# 19 Dec 2026): the first raw (raw-arcs-beige-v1.png) drew its fans of arcs about 45-50 cm (about 2.5 down the
+# 1.2 m drop), where Polyester.png's threads (12-14 px apart, about 1 mm assumed) put the client's at 10-17 cm;
+# the second request, with that size in the prompt, draws about eight fans down each panel.
+LOOKS = ["weave-beige", "weave-green", "jacquard-blue", "jacquard-taupe", "crosshatch-grey", "arcs-beige", "velvet-fuchsia",
+         "velvet-green"]
 # Window light, picked from previews at 0.4-0.8: sage 0.75 matches its glow without washing the green out;
 # the pale weave 0.7, as 0.8 flattens its inner edges towards white; the grey-green weave 0.7, as at 0.8
 # the right panel's inner edge turns pale.

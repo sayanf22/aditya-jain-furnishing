@@ -80,7 +80,7 @@ const LOOKS = {
   "arcs-beige": {
     fabric: "arcs-beige",
     text: change(
-      "curtains in the third image's fabric: a woven fabric with a warm beige-taupe ground and a pattern of large, sweeping, overlapping arcs made of pale off-white brush-stroke lines, like fans, with a matte finish. The third image shows a piece about half of one panel's width, so the arcs are large: each sweep is about half a panel wide and is drawn in many thin, fine lines, each only about a finger wide, the pattern runs on down each panel, and it follows the folds, breaking slightly where the fabric turns into a valley.",
+      "curtains in the third image's fabric: a woven fabric with a warm beige-taupe ground and a pattern of sweeping, overlapping arcs made of pale off-white brush-stroke lines, like small fans, with a matte finish. The third image shows a piece about 20 centimetres wide (its threads are about a millimetre apart), about half of one panel's width as it hangs. So the arcs are small: each fan of arcs is about 12 to 15 centimetres across, about a third of a panel's width, and each band of pale lines is about 5 centimetres thick, drawn in thin lines a few millimetres wide. The fans overlap and repeat about every 15 centimetres, so about eight of them follow one another down each panel from the rod to the sofa back and two or three sit side by side across it. Keep them this small and do not enlarge them into a few big sweeps. The pattern follows the folds, breaking slightly where the fabric turns into a valley.",
     ),
   },
   "velvet-fuchsia": {

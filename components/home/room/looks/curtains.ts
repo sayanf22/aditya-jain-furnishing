@@ -10,6 +10,7 @@ export const LOOKS: { key: string; name: string; full?: string }[] = [
   { key: "jacquard-blue", name: "Grey and copper jacquard" },
   { key: "jacquard-taupe", name: "Taupe jacquard" },
   { key: "crosshatch-grey", name: "Grey crosshatch weave" },
+  { key: "arcs-beige", name: "Beige arc pattern", full: "Beige with pale arcs" },
   { key: "velvet-fuchsia", name: "Raspberry velvet" },
   { key: "velvet-green", name: "Mint green velvet" },
 ];
