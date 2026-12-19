@@ -147,19 +147,30 @@ const describe = (el: El, l: Look) => {
 // - pending: the look picked, shown once its layer (and the edge layers) has loaded and decoded.
 // - mounted: "<slug>:<key>" layers and "edges" (every edge layer) on the page; ready: loaded and
 //   decoded ("<slug>:<key>", "edge:<id>").
+// - retry: how many times a file failed to load and was asked for again (its <img> is remade each time).
+// - forced: a pick that has waited too long is shown anyway (its layer fills in as it arrives), so a
+//   slow or failed file can never leave a tap without an answer.
 type State = {
   look: Record<Slug, number>;
   under: Record<Slug, number | null>;
   pending: Record<Slug, number | null>;
   mounted: string[];
   ready: string[];
+  retry: Record<string, number>;
+  forced: Record<Slug, boolean>;
   still: boolean;
 };
 type Action =
   | { type: "touch"; slug: Slug; look?: number }
   | { type: "pick"; slug: Slug; look: number; still: boolean }
   | { type: "ready"; id: string }
+  | { type: "retry"; id: string }
+  | { type: "force"; slug: Slug; look: number }
   | { type: "settle"; slug: Slug };
+// A file that fails to load is asked for again this many times, then counted as ready (nothing to wait for).
+const RETRIES = 3;
+// A tap waits this long for its files before the look is shown anyway.
+const WAIT_MS = 5000;
 const layerId = (slug: Slug, j: number) => `${slug}:${LOOKS_OF[slug][j].key}`;
 const add = (list: string[], ids: string[]) => {
   const extra = ids.filter((id, i) => !list.includes(id) && ids.indexOf(id) === i);
@@ -178,11 +189,12 @@ function resolve(s: State): State {
     const p = out.pending[slug];
     if (p === null) continue;
     const now = out.look[slug];
-    if (p !== now && (!edgesReady || (p !== 0 && !out.ready.includes(layerId(slug, p))))) continue;
+    if (p !== now && !out.forced[slug] && (!edgesReady || (p !== 0 && !out.ready.includes(layerId(slug, p))))) continue;
     const after = (p + 1) % LOOKS_OF[slug].length;
     out = {
       ...out,
       pending: { ...out.pending, [slug]: null },
+      forced: { ...out.forced, [slug]: false },
       ...(p === now
         ? {}
         : {
@@ -205,11 +217,16 @@ function reducer(s: State, a: Action): State {
       return resolve({ ...s, still: a.still, pending: { ...s.pending, [a.slug]: a.look }, mounted: add(s.mounted, ["edges", ...need(a.slug, a.look)]) });
     case "ready":
       return s.ready.includes(a.id) ? s : resolve({ ...s, ready: [...s.ready, a.id] });
+    case "retry":
+      return { ...s, retry: { ...s.retry, [a.id]: (s.retry[a.id] ?? 0) + 1 } };
+    case "force":
+      // Only the pick that is still waiting; a newer pick of the same item has its own timer.
+      return s.pending[a.slug] === a.look ? resolve({ ...s, forced: { ...s.forced, [a.slug]: true } }) : s;
     case "settle":
       return s.under[a.slug] === null ? s : { ...s, under: { ...s.under, [a.slug]: null } };
   }
 }
-const START: State = { look: each(0), under: each(null), pending: each(null), mounted: [], ready: [], still: false };
+const START: State = { look: each(0), under: each(null), pending: each(null), mounted: [], ready: [], retry: {}, forced: each(false), still: false };
 
 export function RoomStudio({ room, whatsappBase }: Props) {
   // Each item's collection from the database, so the link follows a rename; else the module's; else none.
@@ -277,6 +294,30 @@ export function RoomStudio({ room, whatsappBase }: Props) {
       .catch(() => undefined)
       .then(() => dispatch({ type: "ready", id }));
   };
+  // A file that failed (a dropped connection on a phone): ask again, a little later each time; after
+  // RETRIES it is counted as ready so a missing file never blocks a tap.
+  const failed = (id: string) => {
+    const n = s.retry[id] ?? 0;
+    if (n >= RETRIES) dispatch({ type: "ready", id });
+    else window.setTimeout(() => dispatch({ type: "retry", id }), 500 * (n + 1));
+  };
+  // A pick that is still waiting for its files after WAIT_MS is shown anyway.
+  useEffect(() => {
+    const timers = SLUGS.filter((k) => s.pending[k] !== null).map((k) => {
+      const look = s.pending[k] as number;
+      return window.setTimeout(() => dispatch({ type: "force", slug: k, look }), WAIT_MS);
+    });
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [s.pending]);
+  // Once the room has been in view for a moment, load what the first tap needs (the edge layers and the
+  // next look of the first item), so a tap answers at once instead of starting its downloads. Later
+  // than the first scroll-in, so it never competes with the page's own loading.
+  useEffect(() => {
+    if (!seen) return;
+    const t = window.setTimeout(() => dispatch({ type: "touch", slug: ELEMENTS[0].slug }), 3000);
+    return () => window.clearTimeout(t);
+  }, [seen]);
+  const busy = SLUGS.some((k) => s.pending[k] !== null);
   const picked = SLUGS.some((k) => tried[k]);
   const prev = (active + ELEMENTS.length - 1) % ELEMENTS.length;
   const next = (active + 1) % ELEMENTS.length;
@@ -310,6 +351,8 @@ export function RoomStudio({ room, whatsappBase }: Props) {
               <div
                 ref={frame}
                 className={`room-frame relative aspect-[4/3] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:aspect-[16/9] sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}
+                data-busy={busy ? "" : undefined}
+                aria-busy={busy}
                 onPointerDown={(e) => touchAt(e.target)}
                 onPointerEnter={() => touch(ELEMENTS[active].slug)}
                 onFocus={(e) => touchAt(e.target)}
@@ -342,7 +385,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                     return (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        key={o.id}
+                        key={`${o.id}-${s.retry[`edge:${o.id}`] ?? 0}`}
                         src={edgeFile(o.id, PW)}
                         srcSet={setOf((x) => edgeFile(o.id, x), o.edge)}
                         sizes={sizes(w / PW)}
@@ -357,6 +400,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                         className="room-layer"
                         style={{ ...box(o.edge), opacity: changed && own ? 1 : 0, zIndex: 10 + 3 * o.z }}
                         onLoad={(e) => loaded(e.currentTarget, `edge:${o.id}`)}
+                        onError={() => failed(`edge:${o.id}`)}
                       />
                     );
                   })}
@@ -374,7 +418,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                     return (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        key={`${el.slug}-${l.key}`}
+                        key={`${el.slug}-${l.key}-${s.retry[layerId(el.slug, j)] ?? 0}`}
                         src={layerFile(el.slug, l.key, PW)}
                         srcSet={setOf((x) => layerFile(el.slug, l.key, x), el.box)}
                         sizes={sizes(w / PW)}
@@ -390,6 +434,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                         className={`room-layer ${top && old !== null ? "room-layer-in" : leaving ? "room-layer-out" : ""}`}
                         style={{ ...box(el.box), opacity: top || j === old ? 1 : 0, zIndex: 10 + 3 * el.z + (top ? 1 : 0), ["--wipe" as string]: el.wipe } as CSSProperties}
                         onLoad={(e) => loaded(e.currentTarget, layerId(el.slug, j))}
+                        onError={() => failed(layerId(el.slug, j))}
                         onAnimationEnd={(e) => {
                           if ((top && e.animationName === "room-layer-down") || (leaving && e.animationName === "room-layer-up")) dispatch({ type: "settle", slug: el.slug });
                         }}
@@ -424,22 +469,26 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                       onClick={() => nextLook(i)}
                       aria-label={`${el.name}: ${el.looks[chosen(s, el.slug)].name}. Show the next ${noun(el)}`}
                       data-spot={el.slug}
-                      className="room-spot flex h-11 w-11 items-center justify-center"
+                      className="room-spot flex h-12 w-12 items-center justify-center sm:h-11 sm:w-11"
                       style={{ ...point(SPOTS[el.slug]), zIndex: 200, ["--i" as string]: i } as CSSProperties}
                     >
-                      {!tried[el.slug] && <span aria-hidden="true" className="spot-ring absolute h-5 w-5 rounded-full bg-white/70 sm:h-6 sm:w-6" style={{ animationDelay: `${i * 340}ms` }} />}
+                      {/* The dot is larger on phones (28 px, with a 48 px tap area) than from 640 px (24 px, 44 px). */}
+                      {!tried[el.slug] && <span aria-hidden="true" className="spot-ring absolute h-7 w-7 rounded-full bg-white/70 sm:h-6 sm:w-6" style={{ animationDelay: `${i * 340}ms` }} />}
                       <span
                         aria-hidden="true"
-                        className={`relative flex h-5 w-5 items-center justify-center rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.35)] transition-[transform,background-color] duration-300 sm:h-6 sm:w-6 ${
+                        className={`relative flex h-7 w-7 items-center justify-center rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.35)] transition-[transform,background-color] duration-300 sm:h-6 sm:w-6 ${
                           on ? "scale-110 bg-terracotta" : "bg-white hover:scale-110"
                         }`}
                       >
-                        <span className={`block h-1.5 w-1.5 rounded-full transition-colors duration-300 sm:h-2 sm:w-2 ${on ? "bg-white" : "bg-terracotta"}`} />
+                        <span className={`block h-2.5 w-2.5 rounded-full transition-colors duration-300 sm:h-2 sm:w-2 ${on ? "bg-white" : "bg-terracotta"}`} />
                       </span>
                     </button>
                   );
                 })}
                 </div>
+
+                {/* Shown only when a pick is still waiting for its files after a moment (a slow connection). */}
+                <span className="room-busy pointer-events-none absolute top-3 right-3" style={{ zIndex: 200 }} aria-hidden="true" />
 
                 <p
                   className="room-hint pointer-events-none absolute top-4 left-4 rounded-full bg-ivory/95 px-4 py-2 text-[0.8rem] font-medium text-ink shadow-[0_6px_20px_-10px_rgba(0,0,0,0.4)]"
