@@ -54,9 +54,12 @@ const LOOKS = {
   },
   "stones-blue": {
     design:
-      "a mosaic of large, irregular, rounded stone shapes in denim blue, slate blue-grey, mid grey, pale silver grey and charcoal grey, every stone separated from the next by a raised ivory-white line about three centimetres wide.",
+      "a mosaic of irregular, rounded stone shapes in denim blue, slate blue-grey, mid grey, pale silver grey and charcoal grey, every stone separated from the next by a raised ivory-white line about two and a half centimetres wide.",
     pile: "It has a dense, medium-height, nubby frieze pile, each colour flecked with lighter and darker yarns; the ivory lines stand a little higher than the stones, like soft rounded ridges.",
-    size: "each stone is about a third of the client's rug's width, about half the ottoman's width, so about eight stones cross this rug from left to right",
+    // Measured on the flattened IMG_6575 (19 Dec 2026): the stones are 25-40 cm across, about 32 cm typically,
+    // three to four of them across the client's 1.2 m rug. The first request drew them about 64 cm (five across
+    // this rug's front edge), so the size is given against several things in the room.
+    size: "the stones are small: each is about 30 centimetres across (25 to 40), only about two-fifths of the ottoman's width and a quarter of the client's rug's width, exactly as many per metre as in the third image. So this much larger rug holds many more stones than the third image: about ten stones side by side along its front edge, three or four between the rug's left edge and the ottoman and as many between the ottoman and the right edge, and two or three stones across under the ottoman's width. The ivory lines stay narrow, about a thirtieth of the ottoman's width. Do not enlarge the stones to fill the bigger rug",
   },
   "streaks-grey": {
     design:

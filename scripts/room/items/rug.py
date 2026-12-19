@@ -2,10 +2,10 @@
 REQUEST = "photo"
 SRC_DIR = ".stock/room/rug"
 ORIG = "geometric-grey"
-# stones-blue is held back (fidelity check, 19 Dec 2026): its stones are drawn 1.6-1.9 times the client's size
-# (ivory outline crossings per metre along the front rows 2.8-3.5 against 4.8-5.8 on IMG_6575), so it waits for a
-# stricter request; its raw and LIGHT stay.
-LOOKS = ["floral-charcoal", "lines-copper", "blocks-brown", "plush-plum", "streaks-grey"]
+# stones-blue (fidelity check, 19 Dec 2026): the first raw (raw-stones-blue-v1.png) drew the stones 1.6-1.9 times
+# the client's size (ivory outline crossings per metre along the front rows 2.8-3.5 against 4.8-5.8 on IMG_6575);
+# the second request, with the stones' size measured on the flattened photo, draws them 1.04-1.20 times.
+LOOKS = ["stones-blue", "floral-charcoal", "lines-copper", "blocks-brown", "plush-plum", "streaks-grey"]
 # The original's light (brighter towards the front, the sofa's shadow along the back), picked from previews at
 # 0-0.8: stones 0.6 lifts the front as the original's without greying the ivory lines; floral, lines and blocks
 # 0.6 the same (0.8 washes the front of the light grounds); plush and streaks 0.6 too (0.8 turns the plush's
