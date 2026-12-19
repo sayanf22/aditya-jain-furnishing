@@ -3,11 +3,23 @@
 REQUEST = "photo"
 SRC_DIR = ".stock/room"
 ORIG = "peach"
-LOOKS = ["sage", "weave-beige", "weave-green"]
+# Only the client's own fabrics (decisions.md): sage was made from text and is gone. arcs-beige is held back
+# (fidelity check, 19 Dec 2026): its arcs repeat about every 0.5 m down the panel, where the thread pitch in
+# Polyester.png (12-13 px a thread against 20 px in Polyester (1)) puts the client's at about 15-25 cm; it waits
+# for a stricter request, its raw and LIGHT stay.
+LOOKS = ["weave-beige", "weave-green", "jacquard-blue", "jacquard-taupe", "crosshatch-grey", "velvet-fuchsia", "velvet-green"]
 # Window light, picked from previews at 0.4-0.8: sage 0.75 matches its glow without washing the green out;
 # the pale weave 0.7, as 0.8 flattens its inner edges towards white; the grey-green weave 0.7, as at 0.8
 # the right panel's inner edge turns pale.
-LIGHT = {"sage": 0.75, "weave-beige": 0.7, "weave-green": 0.7}
+# The client's other fabrics (room-curtains, 19 Dec 2026): the grey jacquard 0.6, as at 0.8 the right panel's
+# inner third turns pale and its pattern fades; the taupe jacquard, grey crosshatch, beige arcs and both
+# velvets 0.6 too, as at 0.8 the right panel's inner third washes out towards white (pale pink, pale mint).
+LIGHT = {"weave-beige": 0.7, "weave-green": 0.7, "jacquard-blue": 0.6,
+         "jacquard-taupe": 0.6, "crosshatch-grey": 0.6, "arcs-beige": 0.6,
+         "velvet-fuchsia": 0.6, "velvet-green": 0.6}
+# Highlight shoulder per look (build-layers.py): the grey jacquard's raw draws its inner glow rims flat white
+# (0.072% of the panels at 255 on all channels before any light pass), so values above 240 roll off to 252.
+HIGHLIGHT = {"jacquard-blue": 240}
 BROAD = "blur16"
 SHARPEN = 0.45
 RING = False  # build-room.mjs never matched exposure; the approved looks stay as they are
@@ -24,9 +36,9 @@ REFS = {
     "weave-beige": ("Curtains fabric/Bocule (1)", (600, 1600, 3400, 4400)),
     "weave-green": ("Curtains fabric/Bocule", (300, 1300, 2700, 3700), ((60, 100, 300, 500), 0.7)),
     "jacquard-blue": ("Curtains fabric/Jacquard (1)", (800, 400, 2900, 3800)),
-    "jacquard-taupe": ("Curtains fabric/Jacquard", (500, 400, 2900, 3400)),
+    "jacquard-taupe": ("Curtains fabric/Jacquard", (500, 400, 2900, 3400), ((10, 3780, 120, 3930), 0.7)),
     "crosshatch-grey": ("Curtains fabric/Polyester (1)", (300, 400, 2600, 3200)),
     "arcs-beige": ("Curtains fabric/Polyester", (100, 200, 2900, 3800)),
     "velvet-fuchsia": ("Curtains fabric/Velvet (1)", (1300, 1500, 2900, 4500)),
-    "velvet-green": ("Curtains fabric/Velvet", (1500, 1700, 3200, 3900)),
+    "velvet-green": ("Curtains fabric/Velvet", (1500, 1700, 3200, 3900), ((0, 400, 150, 520), 0.7)),
 }

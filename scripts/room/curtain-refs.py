@@ -22,16 +22,24 @@ REFS = {
     # The book's white edge at the top left reads R119 G107 B104, so the crop (R119 G117 B113) looks
     # neutral grey, while beside the warm edge the fabric reads sea-green grey.
     "weave-green": ("Bocule", (300, 1300, 2700, 3700), ((60, 100, 300, 500), 0.7)),
-    # Right of the darker fabric along the left edge.
+    # Right of the darker fabric along the left edge. The photo has no white or neutral part; the crop
+    # (R151 G144 B138) and the whole photo (R142 G137 B131) both read a near-neutral, faintly warm grey ground
+    # (its least coloured 40%: R145 G142 B139), so it is not balanced and its prompt says grey, not blue.
     "jacquard-blue": ("Jacquard (1)", (800, 400, 2900, 3800)),
-    # Right of the fabric along the left edge, above the label at the bottom left.
-    "jacquard-taupe": ("Jacquard", (500, 400, 2900, 3400)),
+    # Right of the fabric along the left edge, above the label at the bottom left. The label's white reads
+    # cool (R220 G224 B235); balanced at 0.7 the crop goes from R167 G158 B151 to R170 G159 B147.
+    "jacquard-taupe": ("Jacquard", (500, 400, 2900, 3400), ((10, 3780, 120, 3930), 0.7)),
+    # No neutral (only the black background at the bottom left, R4 G2 B3): not balanced.
     "crosshatch-grey": ("Polyester (1)", (300, 400, 2600, 3200)),
+    # No neutral in the photo: not balanced.
     "arcs-beige": ("Polyester", (100, 200, 2900, 3800)),
-    # The fuchsia velvet in the middle, between the lilac on the left and the pink on the right.
+    # The fuchsia velvet in the middle, between the lilac on the left and the pink on the right. The only
+    # white (the background at the top) is clipped: not balanced.
     "velvet-fuchsia": ("Velvet (1)", (1300, 1500, 2900, 4500)),
-    # The green velvet, below and right of the mustard one.
-    "velvet-green": ("Velvet", (1500, 1700, 3200, 3900)),
+    # The green velvet, below and right of the mustard one. The label's white reads pink (R255 G237 B251, red
+    # clipped), so the photo has a magenta cast; balanced at 0.7 the crop goes from R148 G164 B145 to
+    # R145 G169 B144. With red clipped this removes less of the cast than there is, never more.
+    "velvet-green": ("Velvet", (1500, 1700, 3200, 3900), ((0, 400, 150, 520), 0.7)),
 }
 looks = sys.argv[1:] or list(REFS)
 OUT.mkdir(parents=True, exist_ok=True)

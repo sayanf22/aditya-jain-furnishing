@@ -149,6 +149,13 @@ def build_look(look, s):
         room = 1 - (gen / 255) ** 2
         g = 1 + (np.minimum(1.45, np.maximum(1, BROAD_IMG / SHADE) ** s) - 1) * FABRIC[..., None] * room
         gen = np.minimum(255, gen * g)
+    knee = getattr(cfg, "HIGHLIGHT", {}).get(look)
+    if knee:
+        # Opt-in per look (HIGHLIGHT = {look: knee} in the item's config): a smooth shoulder from the knee up to 252,
+        # for a raw whose own glow rim is drawn flat at 255. Slope 1 at the knee, so nothing below it changes.
+        t = np.clip((gen - knee) / (255 - knee), 0, 1)
+        gen = np.where(gen > knee, knee + (255 - knee) * (t - 3 / (255 - knee) * t * t), gen)
+        info["highlight_knee"] = knee
     if FIT:
         info["fit"] = FIT
     info["shade_bgr"] = [round(float(v), 2) for v in SHADE]

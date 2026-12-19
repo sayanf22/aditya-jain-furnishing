@@ -4,8 +4,12 @@
 export const ITEM = { name: "Curtains", pick: "Choose a fabric", collection: ["Curtains & Blinds", "curtains-blinds"] as [string, string] | null, wipe: "1.1s" };
 export const LOOKS: { key: string; name: string; full?: string }[] = [
   { key: "peach", name: "Peach sheer" },
-  { key: "sage", name: "Sage velvet" },
   // From here on, the client's own curtain fabrics (image_genaration/png/Curtains fabric/).
   { key: "weave-beige", name: "Beige weave", full: "Beige textured weave" },
   { key: "weave-green", name: "Grey-green weave", full: "Grey-green fine weave" },
+  { key: "jacquard-blue", name: "Grey and copper jacquard" },
+  { key: "jacquard-taupe", name: "Taupe jacquard" },
+  { key: "crosshatch-grey", name: "Grey crosshatch weave" },
+  { key: "velvet-fuchsia", name: "Raspberry velvet" },
+  { key: "velvet-green", name: "Mint green velvet" },
 ];

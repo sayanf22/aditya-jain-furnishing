@@ -18,6 +18,7 @@ import { readFile, writeFile, mkdir, rename, access } from "node:fs/promises";
 import sharp from "sharp";
 import { PANELS_FOR_BUILD as PANELS } from "./panels.mjs";
 import { openaiKey } from "./openai-key.mjs";
+import { guard } from "./edit-request.mjs";
 
 const SRC = "intaractive_home/image.png";
 const OUT = ".stock/room";
@@ -34,7 +35,7 @@ const complexity = arg("complexity", "medium");
 // What stays exactly as it is, and how the new fabric must be lit (read off the original photo:
 // daylight from the window between the panels, warm and soft).
 const LIGHT =
-  "Light the new curtains exactly the way the original curtains are lit in this photo (the second image is a close-up of them). Daylight comes in through the window between the two panels: the inner edge of each panel, the side facing the window, catches the most light and glows brighter and warmer, with a soft bright rim where the light grazes the fabric; the light fades gradually towards the outer edges, which sit in soft shade. Every pleat has a lit ridge and a soft shadow in its valley, the gathered heading under the rod has small shadows between the pleats, and the folds near the floor are a little darker. Match the photo's exposure, warm colour temperature, contrast, softness and fine grain, so the curtains look photographed in this room at the same moment, not pasted in.";
+  "Light the new curtains exactly the way the original curtains are lit in this photo (the second image is a close-up of them). Daylight comes in through the window between the two panels: the inner part of each panel, the side facing the window, catches the most light and glows brightest, in a band about a third of the panel wide that peaks just inside the inner edge, with a soft, pale warm-white rim where the light grazes the fabric; the light fades gradually towards the outer edges, which sit in soft shade. Every pleat has a lit ridge and a soft shadow in its valley, the gathered heading under the rod is a little darker and has small shadows between the pleats, and the folds near the bottom are a little darker too. Match the photo's exposure, warm colour temperature, contrast, softness and fine grain, so the curtains look photographed in this room at the same moment, not pasted in.";
 const KEEP =
   "Keep exactly the same size, position and outline of both curtain panels, the same pleated heading, the same number and spacing of folds and the same drape, and the same rod and rings. Keep everything else in the photo exactly unchanged: the floral wallpaper, the wooden blind, the window and the garden, the grey sofa and its cushions, the plant, the lamp, the side tables, the yellow ottoman and tray, the rug and the wooden floor. Remove the red outlines from the finished photo. Photorealistic, same camera.";
 // For the client's fabrics: how to use the third image.
@@ -61,7 +62,7 @@ const LOOKS = {
   "jacquard-blue": {
     fabric: "jacquard-blue",
     text: change(
-      "curtains in the third image's fabric: a woven jacquard with a smooth slate blue-grey ground and an abstract, distressed pattern of irregular patches and veins in warm copper-bronze and cream, like weathered plaster, woven in so the pattern has a soft satin sheen where it catches the light while the ground stays matte. The third image shows a piece about a fifth of one panel's width, so the copper and cream patches are large: each is about a hand's width, scattered unevenly down each panel and following the folds.",
+      "curtains in the third image's fabric: a woven jacquard with a smooth, neutral mid-grey ground (a soft pewter grey, neither blue nor brown) and an abstract, distressed pattern of irregular cream and soft copper-tan patches, specks and thin veins, like weathered plaster. The pattern is woven in as tiny raised floats, so it has a soft satin sheen where it catches the light while the ground stays matte. The third image shows a piece about a fifth of one panel's width, so in this room the pattern is small: most patches are no bigger than two or three fingers, with scattered specks and thin veins between them, spread unevenly down each panel and following the folds. There are no large blotches and no scale-like or mesh texture.",
     ),
   },
   "jacquard-taupe": {
@@ -79,19 +80,19 @@ const LOOKS = {
   "arcs-beige": {
     fabric: "arcs-beige",
     text: change(
-      "curtains in the third image's fabric: a woven fabric with a warm beige-taupe ground and a pattern of large, sweeping, overlapping arcs made of pale cream brush-stroke lines, like fans, with a matte finish. The third image shows a piece about a fifth of one panel's width, so the arcs are large: each sweep is about half a panel wide, the pattern runs on down each panel, and it follows the folds, breaking slightly where the fabric turns into a valley.",
+      "curtains in the third image's fabric: a woven fabric with a warm beige-taupe ground and a pattern of large, sweeping, overlapping arcs made of pale off-white brush-stroke lines, like fans, with a matte finish. The third image shows a piece about half of one panel's width, so the arcs are large: each sweep is about half a panel wide and is drawn in many thin, fine lines, each only about a finger wide, the pattern runs on down each panel, and it follows the folds, breaking slightly where the fabric turns into a valley.",
     ),
   },
   "velvet-fuchsia": {
     fabric: "velvet-fuchsia",
     text: change(
-      "velvet curtains in the third image's fabric: a deep fuchsia raspberry-pink velvet with the short, dense pile of real velvet, so the lit ridges show a lighter, pinker sheen and the valleys look deeper and richer, almost crimson.",
+      "velvet curtains in the third image's fabric: a deep raspberry pink velvet (a vivid, cool pink-red) with the short, dense pile of real velvet, so the lit ridges show a lighter, pinker sheen and the valleys look deeper and richer, almost crimson.",
     ),
   },
   "velvet-green": {
     fabric: "velvet-green",
     text: change(
-      "velvet curtains in the third image's fabric: a soft, cool mint green velvet with a grey cast (a pale sage-mint, cooler and greyer than olive), with the short, dense pile of real velvet and a faintly mottled, crushed surface, so the lit ridges show a pale silvery sheen and the valleys look deeper and a little darker green.",
+      "velvet curtains in the third image's fabric: a soft, cool mint green velvet with a grey cast (a greyed mint, a clean green with no yellow or olive in it), with the short, dense pile of real velvet and a faintly mottled, crushed surface, so the lit ridges show a pale silvery sheen and the valleys look deeper and a little darker green.",
     ),
   },
 };
@@ -113,6 +114,7 @@ if (await exists(raw)) {
   if (await exists(`${OUT}/usage-${look}.json`)) await rename(`${OUT}/usage-${look}.json`, `${OUT}/usage-${look}-v${n}.json`);
 }
 const KEY = await openaiKey();
+await guard();
 
 async function markup() {
   const pad = 8;
