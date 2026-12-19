@@ -53,7 +53,7 @@ def request_image():
 
 def align(raw):
     """ECC translation of the raw against the request, on the left and right halves of the request area
-    minus the item grown 14 px (build-cushions.align); the raw resampled back onto the request."""
+    minus the item grown 14 px (ported from the former build-cushions.py); the raw resampled back onto the request."""
     ref, m = request_image()
     g = lambda im: cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (0, 0), 1.0)
     keep = ~ll.dil(m, 14)
@@ -125,7 +125,7 @@ def build_look(look, s):
             x0, y0, x1, y1 = cfg.REQUEST
             area[:] = False
             area[y0:y1, x0:x1] = True
-        # As build-cushions.py: the ring lies outside the item plus wherever the raw drew it a little larger
+        # As the approved cushion build (the former build-cushions.py): the ring lies outside the item plus wherever the raw drew it a little larger
         # (pixels within 8 px that changed a lot), so new material never counts as surroundings.
         diff = cv2.GaussianBlur(np.abs(gen - ph).max(2), (3, 3), 0)
         grown = (LAB | ((diff > 28) & ll.dil(LAB, 8))).astype(np.uint8)
@@ -158,7 +158,7 @@ def build_look(look, s):
 
 
 def swatch(im, look, path):
-    """96 px from SWATCH; cushions: the print with the plain fabric in the lower-right half (build-cushions.swatch)."""
+    """96 px from SWATCH; cushions: the print with the plain fabric in the lower-right half (as the former build-cushions.py made it)."""
     take = lambda b: cv2.resize(im[b[1]:b[3], b[0]:b[2]].clip(0, 255).astype(np.uint8), (96, 96), interpolation=cv2.INTER_AREA if b[2] - b[0] >= 96 else cv2.INTER_CUBIC).astype(np.float32)
     out = take(cfg.SWATCH)
     if hasattr(cfg, "SWATCH_PLAIN") and look not in cfg.SAME:

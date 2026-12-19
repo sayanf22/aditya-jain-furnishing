@@ -1,72 +1,98 @@
 "use client";
 
-// Section 03 · Interactive home décor: the client's room photo (11 Dec 2026), in which the curtains
-// and the cushions can be changed.
-// - Curtains: the first look is the photo as it is. Each other look is a transparent layer over
-//   both panels (public/demo/room/curtains-*-layer-*, made by scripts/room/generate-curtains.mjs and
-//   build-room.mjs), so the page loads one photo and a small layer per look, a new look wipes in
-//   from the top over the old one and nothing else in the room moves.
-// - Cushions: at each end of the sofa a printed cushion stands in front of a plain one. A look
-//   re-covers the four together as the client's own photo of that design pairs them: a second
-//   fabric behind the print, the print on all four, or the plain beige kept behind it. Each look is
-//   a transparent layer over the four cushions
-//   (public/demo/room/cushions-*, made by scripts/room/generate-cushions.mjs and build-cushions.py),
-//   laid over whichever curtain photo is shown, so any curtains go with any cushions. The first look
-//   is the photo as it is, so it has no layer.
+// Section 03 · Interactive home décor: the client's room photo (11 Dec 2026, full size 17 Dec 2026),
+// in which the curtains, cushions, sofa, ottoman, rug and wallpaper can each change.
+// - The page shows the photo as it is. Every look other than an item's own is a transparent layer
+//   over a fixed box around that item (public/demo/room/<item>/<key>-<w>.webp, made by
+//   scripts/room/build-layers.py), and each item's looks are listed in looks/<item>.ts. An item with
+//   no look but its own is left out of the panel and has no tap area.
+// - The photo is split once into objects in depth order (scripts/room/stack.py -> layers.json): floor,
+//   wall, back (skirting, window), rug, curtains, sofa, cushions, ottoman, front (rod, plants, lamp,
+//   side tables, sofa legs, tray). Where two objects meet there is a 2 px band. Each object has an
+//   "edge" layer at its own look (public/demo/room/edges/<id>-<w>.webp): the back's colour where it
+//   is behind, the front's colour at its coverage where it is in front.
+// - Composition: the photo; then per object in depth order its look layer if it is an item showing
+//   a new look, else its edge layer if any item shows a new look, else nothing. So any looks go
+//   together with no halo or fringe of the old surroundings, and with every item at its own look the
+//   edge layers rebuild the photo exactly (they are hidden then).
+// - Nothing but the photo loads with the page. The first touch, click, key or focus in the room or
+//   the panel (or the mouse entering the room) loads the edge layers and the next look of the item
+//   touched; a picked look changes once its layer (and the first time the edge layers) has loaded
+//   and decoded, then the item's following look loads. Swatches load for the panels opened.
 // Tapping an item (or its tap point) shows its next look and opens it in the panel beside the room,
 // which lists its looks; the visitor can enquire about the one shown.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import type { RoomElement } from "@/lib/content";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, WhatsAppIcon } from "../../icons";
 import { SiteLink } from "../../SiteLink";
 import { Words } from "../../Words";
+import layers from "./layers.json";
+import * as curtains from "./looks/curtains";
+import * as cushions from "./looks/cushions";
+import * as ottoman from "./looks/ottoman";
+import * as rug from "./looks/rug";
+import * as sofa from "./looks/sofa";
+import * as wall from "./looks/wall";
 
 type Props = { room: RoomElement[]; whatsappBase: string | null };
-type Slug = "curtains" | "cushions";
-// `full` names the look in the panel and the enquiry when the short name is not enough; `layer`: the
-// look is a layer over the photo (the client's own curtains and cushions are the photo itself).
-type Look = { key: string; name: string; full?: string; layer?: boolean };
+type Slug = "curtains" | "cushions" | "sofa" | "ottoman" | "rug" | "wall";
+// `full` names the look in the panel and the enquiry when the short name is not enough. The first
+// look of every item is the client's own (the photo itself, no layer).
+type Look = { key: string; name: string; full?: string };
+type Item = { name: string; pick: string; collection: [string, string] | null; wipe: string };
+type Box = number[];
+type Obj = { id: string; kind: string; z: number; edge: Box | null; box?: Box; taps?: { box: Box; clipPath: string }[] };
 
-// The names only describe the picture until the client gives the fabrics' real names.
-const CURTAINS: Look[] = [
-  { key: "peach", name: "Peach sheer" },
-  { key: "sage", name: "Sage velvet", layer: true },
-  // From here on, the client's own curtain fabrics (image_genaration/png/Curtains fabric/).
-  { key: "weave-beige", name: "Beige weave", full: "Beige textured weave", layer: true },
-  { key: "weave-green", name: "Grey-green weave", full: "Grey-green fine weave", layer: true },
+const STACK = layers as unknown as { photo: number[]; widths: number[]; objects: Obj[] };
+// The photo is the client's full-size photo, 1672 x 941; every file comes in these widths.
+const [PW, PH] = STACK.photo;
+const WIDTHS = STACK.widths;
+const object = (id: string) => {
+  const o = STACK.objects.find((x) => x.id === id);
+  if (!o) throw new Error(`layers.json has no ${id}`);
+  return o;
+};
+
+// Every item, in the panel's order, with its depth (z), the box all its layers cover and its tap areas.
+const MODULES: [Slug, { ITEM: Item; LOOKS: Look[] }][] = [
+  ["curtains", curtains],
+  ["cushions", cushions],
+  ["sofa", sofa],
+  ["ottoman", ottoman],
+  ["rug", rug],
+  ["wall", wall],
 ];
-const CUSHIONS: Look[] = [
-  { key: "mono", name: "Black and white print", full: "Black and white print and plain beige" },
-  { key: "abstract", name: "Abstract print", full: "Abstract print and plain navy", layer: true },
-  { key: "jacobean", name: "Jacobean print", full: "Jacobean print and plain navy", layer: true },
-  { key: "floral", name: "Floral print", full: "Floral print and plain blue-grey", layer: true },
-  // All four cushions in the one print, as in the client's photo of this design.
-  { key: "kilim", name: "Kilim print", layer: true },
-  { key: "lines", name: "Striped print", full: "Striped print and kilim print", layer: true },
-  { key: "botanical", name: "Botanical print", full: "Botanical print and plain beige", layer: true },
-];
-// The items, in the panel's order, with their collection (used until the database names it).
-const ELEMENTS: { slug: Slug; name: string; collection: [string, string]; looks: Look[]; cols: string }[] = [
-  { slug: "curtains", name: "Curtains", collection: ["Curtains & Blinds", "curtains-blinds"], looks: CURTAINS, cols: "grid-cols-4" },
-  { slug: "cushions", name: "Cushions", collection: ["Cushions", "cushions"], looks: CUSHIONS, cols: "grid-cols-4" },
-];
+const SLUGS = MODULES.map(([slug]) => slug);
+const ALL = MODULES.map(([slug, m]) => {
+  const o = object(slug);
+  return { slug, ...m.ITEM, looks: m.LOOKS, z: o.z, box: o.box ?? [0, 0, PW, PH], taps: o.taps ?? [] };
+});
+type El = (typeof ALL)[number];
+const LOOKS_OF = Object.fromEntries(ALL.map((e) => [e.slug, e.looks])) as Record<Slug, Look[]>;
+// The items in the panel: those with a look besides their own.
+const ELEMENTS = ALL.filter((e) => e.looks.length > 1);
 const at = (slug: Slug) => ELEMENTS.findIndex((e) => e.slug === slug);
+// The objects with an edge layer, in depth order.
+const EDGES = STACK.objects.filter((o): o is Obj & { edge: Box } => !!o.edge);
+const each = <T,>(v: T) => Object.fromEntries(SLUGS.map((s) => [s, v])) as Record<Slug, T>;
+const isSlug = (id: string): id is Slug => (SLUGS as string[]).includes(id);
 
-// The photo is the client's full-size photo, 1672 x 941 (17 Dec 2026); every file comes in these widths.
-const PW = 1672;
-const PH = 941;
-const WIDTHS = [640, 960, 1280, 1672];
 // The client's photo as it is (with its peach curtains) is the room; every other look is a layer over it.
 const photoFile = (w: number) => `/demo/room/curtains-peach-${w}.webp`;
 const photoSet = WIDTHS.map((w) => `${photoFile(w)} ${w}w`).join(", ");
+const layerFile = (slug: Slug, key: string, w: number) => `/demo/room/${slug}/${key}-${w}.webp`;
+const swatchFile = (slug: Slug, key: string) => `/demo/room/${slug}/${key}-swatch.webp`;
+const edgeFile = (id: string, w: number) => `/demo/room/edges/${id}-${w}.webp`;
+// Each width of a layer is its box scaled as the photo is.
+const setOf = (file: (w: number) => string, b: Box) => WIDTHS.map((w) => `${file(w)} ${Math.round(((b[2] - b[0]) * w) / PW)}w`).join(", ");
 // A box or point on the photo as a share of its width and height (the frame is the photo's 16:9).
-const box = ([x0, y0, x1, y1]: number[], w = PW, h = PH) => ({
-  left: `${(x0 / w) * 100}%`,
-  top: `${(y0 / h) * 100}%`,
-  width: `${((x1 - x0) / w) * 100}%`,
-  height: `${((y1 - y0) / h) * 100}%`,
+const box = ([x0, y0, x1, y1]: Box) => ({
+  left: `${(x0 / PW) * 100}%`,
+  top: `${(y0 / PH) * 100}%`,
+  width: `${((x1 - x0) / PW) * 100}%`,
+  height: `${((y1 - y0) / PH) * 100}%`,
 });
-const point = (x: number, y: number, w = PW, h = PH) => ({ left: `${(x / w) * 100}%`, top: `${(y / h) * 100}%` });
+const point = ([x, y]: number[]) => ({ left: `${(x / PW) * 100}%`, top: `${(y / PH) * 100}%` });
 // The room column: the page width less the shell padding on phones (the room runs to the edge of the
 // beige box there), less the 22rem / 24rem panel and gaps from 1024 px. `share`: the part of the
 // photo's width an image covers.
@@ -79,56 +105,115 @@ const sizes = (share = 1) =>
     .map(([media, w]) => `${media}calc(${share === 1 ? w : `(${w}) * ${share.toFixed(4)}`})`)
     .join(", ");
 
-// Curtains: the two panels, measured on the photo at 1280 x 720 (scripts/room/panels.mjs), and the
-// tap point on the left panel.
-const PANELS = [
-  [442, 27, 556, 341],
-  [727, 27, 840, 341],
-].map((b) => box(b, 1280, 720));
-
-// Each item's layers: the box on the photo every one of its layers covers (LAYER in
-// scripts/room/build-room.mjs and build-cushions.py), their files, how long a new one takes to wipe
-// in, and their stacking (the cushions sit in front of the curtains).
-const LAYERS: Record<Slug, { box: number[]; file: (key: string, w: number) => string; wipe: string; z: number }> = {
-  curtains: { box: [548, 16, 1126, 476], file: (key, w) => `/demo/room/curtains-${key}-layer-${w}.webp`, wipe: "1.1s", z: 1 },
-  cushions: { box: [494, 440, 1174, 598], file: (key, w) => `/demo/room/cushions-${key}-${w}.webp`, wipe: "0.9s", z: 3 },
+// Tap points, in photo px: each on its item, clear of the others and of the plant and lamp.
+const SPOTS: Record<Slug, number[]> = {
+  curtains: [652, 248],
+  cushions: [1002, 520],
+  sofa: [575, 615],
+  ottoman: [830, 790],
+  rug: [1380, 840],
+  wall: [1450, 240],
 };
-const layerW = (slug: Slug) => LAYERS[slug].box[2] - LAYERS[slug].box[0];
-const layerSet = (slug: Slug, key: string) => WIDTHS.map((w) => `${LAYERS[slug].file(key, w)} ${Math.round((layerW(slug) * w) / PW)}w`).join(", ");
 
-// Cushions: the two pairs as tap areas (bounding box and outline from the client's cutout, grown
-// 5 px: .stock/room/cushion-taps.py), and the tap point in the middle of the right-hand printed cushion.
-const PAIRS = [
-  {
-    ...box([507, 453, 761, 585]),
-    clipPath:
-      "polygon(0% 8.3%, 0.4% 22%, 3.5% 26.5%, 8.3% 47%, 12.6% 81.1%, 11.4% 88.6%, 12.6% 96.2%, 39.4% 91.7%, 42.9% 98.5%, 97.2% 93.2%, 99.6% 90.2%, 91.7% 59.1%, 87.4% 25%, 86.6% 6.1%, 85% 2.3%, 56.7% 6.8%, 55.1% 3%, 52% 2.3%, 44.9% 6.8%, 36.6% 6.1%, 30.3% 9.8%, 13.8% 7.6%, 13.4% 3%, 11% 0%, 7.5% 5.3%, 2.8% 4.5%)",
-  },
-  {
-    ...box([916, 454, 1161, 585]),
-    clipPath:
-      "polygon(12.7% 5.3%, 12.2% 24.4%, 4.5% 74%, 0% 84.7%, 1.6% 92.4%, 51.4% 99.2%, 58.4% 98.5%, 60.4% 93.1%, 81.6% 96.9%, 88.2% 93.9%, 87.8% 81.7%, 92.2% 45%, 99.6% 16%, 99.6% 10.7%, 96.3% 4.6%, 72.2% 8.4%, 69% 3.1%, 55.5% 6.1%, 43.7% 0.8%, 39.2% 6.1%, 28.2% 5.3%, 15.9% 0%)",
-  },
-];
-const SPOTS: Record<Slug, { left: string; top: string }> = {
-  curtains: point(499, 190, 1280, 720),
-  cushions: point(1002, 520),
+// The words for the listed items: "the curtains or the cushions", "the curtains, the cushions or the sofa".
+const NAMES = ELEMENTS.map((e) => `the ${e.name.toLowerCase()}`);
+const LIST = NAMES.length > 1 ? `${NAMES.slice(0, -1).join(", ")} or ${NAMES[NAMES.length - 1]}` : (NAMES[0] ?? "");
+const PICK = ELEMENTS.every((e) => e.pick === "Choose a fabric") ? "a fabric" : "a look";
+// What the next look of an item is called on its tap point ("fabric", "rug", "wallpaper").
+const noun = (el: El) => el.pick.replace(/^Choose an? /, "");
+// "a grey textured sofa", "peach sheer curtains", "peach floral wallpaper".
+const SINGLE: Slug[] = ["sofa", "ottoman", "rug"];
+const describe = (el: El, l: Look) => {
+  const name = (l.full ?? l.name).toLowerCase();
+  const article = SINGLE.includes(el.slug) ? (/^[aeiou]/.test(name) ? "an " : "a ") : "";
+  return `${article}${name} ${el.name.toLowerCase()}`;
 };
+
+// Which looks are drawn, which are on their way, and which files are on the page.
+// - look: the look drawn for each item; under: the look being covered by it, until the wipe ends.
+// - pending: the look picked, shown once its layer (and the edge layers) has loaded and decoded.
+// - mounted: "<slug>:<key>" layers and "edges" (every edge layer) on the page; ready: loaded and
+//   decoded ("<slug>:<key>", "edge:<id>").
+type State = {
+  look: Record<Slug, number>;
+  under: Record<Slug, number | null>;
+  pending: Record<Slug, number | null>;
+  mounted: string[];
+  ready: string[];
+  still: boolean;
+};
+type Action =
+  | { type: "touch"; slug: Slug; look?: number }
+  | { type: "pick"; slug: Slug; look: number; still: boolean }
+  | { type: "ready"; id: string }
+  | { type: "settle"; slug: Slug };
+const layerId = (slug: Slug, j: number) => `${slug}:${LOOKS_OF[slug][j].key}`;
+const add = (list: string[], ids: string[]) => {
+  const extra = ids.filter((id, i) => !list.includes(id) && ids.indexOf(id) === i);
+  return extra.length ? [...list, ...extra] : list;
+};
+// The layers to load for a look: none for the client's own.
+const need = (slug: Slug, j: number) => (j === 0 ? [] : [layerId(slug, j)]);
+const chosen = (s: State, slug: Slug) => s.pending[slug] ?? s.look[slug];
+const following = (s: State, slug: Slug) => (chosen(s, slug) + 1) % LOOKS_OF[slug].length;
+
+// Shows every picked look whose files are ready; the latest pick wins.
+function resolve(s: State): State {
+  const edgesReady = EDGES.every((o) => s.ready.includes(`edge:${o.id}`));
+  let out = s;
+  for (const slug of SLUGS) {
+    const p = out.pending[slug];
+    if (p === null) continue;
+    const now = out.look[slug];
+    if (p !== now && (!edgesReady || (p !== 0 && !out.ready.includes(layerId(slug, p))))) continue;
+    const after = (p + 1) % LOOKS_OF[slug].length;
+    out = {
+      ...out,
+      pending: { ...out.pending, [slug]: null },
+      ...(p === now
+        ? {}
+        : {
+            // With "reduce motion" there is no wipe, so nothing waits for one to end.
+            look: { ...out.look, [slug]: p },
+            under: { ...out.under, [slug]: out.still ? null : now },
+            mounted: add(out.mounted, need(slug, after)),
+          }),
+    };
+  }
+  return out;
+}
+function reducer(s: State, a: Action): State {
+  switch (a.type) {
+    case "touch": {
+      const mounted = add(s.mounted, ["edges", ...need(a.slug, a.look ?? following(s, a.slug))]);
+      return mounted === s.mounted ? s : { ...s, mounted };
+    }
+    case "pick":
+      return resolve({ ...s, still: a.still, pending: { ...s.pending, [a.slug]: a.look }, mounted: add(s.mounted, ["edges", ...need(a.slug, a.look)]) });
+    case "ready":
+      return s.ready.includes(a.id) ? s : resolve({ ...s, ready: [...s.ready, a.id] });
+    case "settle":
+      return s.under[a.slug] === null ? s : { ...s, under: { ...s.under, [a.slug]: null } };
+  }
+}
+const START: State = { look: each(0), under: each(null), pending: each(null), mounted: [], ready: [], still: false };
 
 export function RoomStudio({ room, whatsappBase }: Props) {
-  // Each item's collection from the database, so the link follows a rename.
-  const collection = (el: (typeof ELEMENTS)[number]) => {
+  // Each item's collection from the database, so the link follows a rename; else the module's; else none.
+  const collection = (el: El) => {
     const row = room.find((e) => e.slug === el.slug);
-    return { name: row?.categoryName ?? el.collection[0], href: `/collection/${row?.categorySlug ?? el.collection[1]}` };
+    const name = row?.categoryName ?? el.collection?.[0];
+    const slug = row?.categorySlug ?? el.collection?.[1];
+    return name && slug ? { name, href: `/collection/${slug}` } : null;
   };
 
-  const [look, setLook] = useState<Record<Slug, number>>({ curtains: 0, cushions: 0 });
-  // The look being covered by the new one, until the wipe ends.
-  const [under, setUnder] = useState<Record<Slug, number | null>>({ curtains: null, cushions: null });
+  const [s, dispatch] = useReducer(reducer, START);
   // The item open in the panel, and the way the panel last moved (0 until it first moves).
   const [active, setActive] = useState(0);
   const [dir, setDir] = useState(0);
-  const [tried, setTried] = useState<Record<Slug, boolean>>({ curtains: false, cushions: false });
+  // The items whose panel has been open (their swatches load).
+  const [opened, setOpened] = useState<Slug[]>(ELEMENTS.slice(0, 1).map((e) => e.slug));
+  const [tried, setTried] = useState<Record<Slug, boolean>>(each(false));
   const [said, setSaid] = useState("");
   const [seen, setSeen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -153,6 +238,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
   }, []);
 
   const open = (i: number, way = Math.sign(i - active)) => {
+    setOpened((o) => (o.includes(ELEMENTS[i].slug) ? o : [...o, ELEMENTS[i].slug]));
     if (i === active) return;
     setDir(way || 1);
     setActive(i);
@@ -162,22 +248,29 @@ export function RoomStudio({ room, whatsappBase }: Props) {
     open(i);
     setTried((t) => ({ ...t, [el.slug]: true }));
     setSaid(`${el.name}: ${el.looks[next].name}`);
-    const now = look[el.slug];
-    if (next === now) return;
-    // With "reduce motion" there is no wipe, so nothing waits for one to end.
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setUnder((u) => ({ ...u, [el.slug]: still ? null : now }));
-    setLook((l) => ({ ...l, [el.slug]: next }));
+    dispatch({ type: "pick", slug: el.slug, look: next, still: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
   };
-  const nextLook = (i: number) => show(i, (look[ELEMENTS[i].slug] + 1) % ELEMENTS[i].looks.length);
-  const settle = (slug: Slug) => setUnder((u) => ({ ...u, [slug]: null }));
-  const picked = tried.curtains || tried.cushions;
+  const nextLook = (i: number) => show(i, following(s, ELEMENTS[i].slug));
+  // A first contact with the room or the panel starts loading what a tap would show.
+  const touch = (slug: Slug, look?: number) => dispatch({ type: "touch", slug, look });
+  const touchAt = (target: EventTarget) => {
+    const t = target instanceof Element ? (target.closest("[data-area],[data-spot]") as HTMLElement | null) : null;
+    const slug = t?.dataset.area ?? t?.dataset.spot;
+    touch(slug && isSlug(slug) ? slug : ELEMENTS[active].slug);
+  };
+  const loaded = (img: HTMLImageElement, id: string) => {
+    img
+      .decode()
+      .catch(() => undefined)
+      .then(() => dispatch({ type: "ready", id }));
+  };
+  const picked = SLUGS.some((k) => tried[k]);
   const prev = (active + ELEMENTS.length - 1) % ELEMENTS.length;
   const next = (active + 1) % ELEMENTS.length;
+  // The edge layers show while any item shows (or is leaving) a new look.
+  const changed = SLUGS.some((k) => s.look[k] !== 0 || (s.under[k] ?? 0) !== 0);
 
-  const curtain = CURTAINS[look.curtains];
-  const cushion = CUSHIONS[look.cushions];
-  const alt = `A living room with ${curtain.name.toLowerCase()} curtains, a grey sofa with ${(cushion.full ?? cushion.name).toLowerCase()} cushions, floral wallpaper and a wooden blind`;
+  const alt = `A living room with ${ALL.map((el) => describe(el, el.looks[s.look[el.slug]])).join(", ")} and a wooden blind`;
 
   return (
     <section className="px-3 sm:px-5 lg:px-6" aria-labelledby="room-title">
@@ -193,14 +286,21 @@ export function RoomStudio({ room, whatsappBase }: Props) {
               </h2>
             </div>
             <p className="max-w-md text-[1.02rem] leading-relaxed text-balance text-ink-soft lg:text-right" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
-              Tap the curtains or the cushions, or pick a fabric, to see them change.
+              Tap {LIST}, or pick {PICK}, to see them change.
             </p>
           </div>
 
           <div className="mt-10 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
             {/* The room: 16:9 on every screen; on phones it uses the full width of the beige box. */}
             <div className="-mx-3 sm:mx-0" data-reveal style={{ ["--reveal-delay" as string]: 1 }}>
-              <div ref={frame} className={`room-frame relative aspect-[16/9] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}>
+              <div
+                ref={frame}
+                className={`room-frame relative aspect-[16/9] overflow-hidden rounded-[1.25rem] bg-stone select-none sm:rounded-[1.75rem] ${seen ? "room-in" : ""}`}
+                onPointerDown={(e) => touchAt(e.target)}
+                onPointerEnter={() => touch(ELEMENTS[active].slug)}
+                onFocus={(e) => touchAt(e.target)}
+                onKeyDown={(e) => touchAt(e.target)}
+              >
                 {/* The client's photo as it is. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -216,50 +316,85 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                   className="room-photo"
                 />
 
-                {/* Each item's layers, the curtains behind the cushions. A new look wipes in from the
-                    top over the old one; going back to the client's own wipes the old layer away from the top. */}
-                {ELEMENTS.flatMap((el) => {
-                  const L = LAYERS[el.slug];
-                  const w = layerW(el.slug);
-                  const now = el.looks[look[el.slug]];
-                  return el.looks.map((l, i) => {
-                    if (!l.layer) return null;
-                    const top = i === look[el.slug];
-                    const old = i === under[el.slug];
-                    const leaving = old && !now.layer;
+                {/* The edge layers, each at its object's depth. An item showing a new look hides its own. */}
+                {s.mounted.includes("edges") &&
+                  EDGES.map((o) => {
+                    const w = o.edge[2] - o.edge[0];
+                    const own = !isSlug(o.id) || s.look[o.id] === 0 || s.under[o.id] === 0;
                     return (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        key={`${el.slug}-${l.key}`}
-                        src={L.file(l.key, PW)}
-                        srcSet={layerSet(el.slug, l.key)}
+                        key={o.id}
+                        src={edgeFile(o.id, PW)}
+                        srcSet={setOf((x) => edgeFile(o.id, x), o.edge)}
                         sizes={sizes(w / PW)}
                         alt=""
                         aria-hidden="true"
                         width={w}
-                        height={L.box[3] - L.box[1]}
-                        loading="lazy"
+                        height={o.edge[3] - o.edge[1]}
+                        loading="eager"
+                        decoding="async"
+                        draggable={false}
+                        data-edge={o.id}
+                        className="room-layer"
+                        style={{ ...box(o.edge), opacity: changed && own ? 1 : 0, zIndex: 10 + 3 * o.z }}
+                        onLoad={(e) => loaded(e.currentTarget, `edge:${o.id}`)}
+                      />
+                    );
+                  })}
+
+                {/* Each item's look layers, at its depth, over the edge layers. A new look wipes in from the
+                    top over the old one; going back to the client's own wipes the old layer away from the top. */}
+                {ELEMENTS.flatMap((el) => {
+                  const w = el.box[2] - el.box[0];
+                  const now = s.look[el.slug];
+                  const old = s.under[el.slug];
+                  return el.looks.map((l, j) => {
+                    if (j === 0 || !s.mounted.includes(layerId(el.slug, j))) return null;
+                    const top = j === now;
+                    const leaving = j === old && now === 0;
+                    return (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={`${el.slug}-${l.key}`}
+                        src={layerFile(el.slug, l.key, PW)}
+                        srcSet={setOf((x) => layerFile(el.slug, l.key, x), el.box)}
+                        sizes={sizes(w / PW)}
+                        alt=""
+                        aria-hidden="true"
+                        width={w}
+                        height={el.box[3] - el.box[1]}
+                        loading="eager"
                         decoding="async"
                         draggable={false}
                         data-item={el.slug}
                         data-layer={l.key}
-                        className={`room-layer ${top && under[el.slug] !== null ? "room-layer-in" : leaving ? "room-layer-out" : ""}`}
-                        style={{ ...box(L.box), opacity: top || old ? 1 : 0, zIndex: top ? L.z + 1 : L.z, ["--wipe" as string]: L.wipe } as CSSProperties}
+                        className={`room-layer ${top && old !== null ? "room-layer-in" : leaving ? "room-layer-out" : ""}`}
+                        style={{ ...box(el.box), opacity: top || j === old ? 1 : 0, zIndex: 10 + 3 * el.z + (top ? 1 : 0), ["--wipe" as string]: el.wipe } as CSSProperties}
+                        onLoad={(e) => loaded(e.currentTarget, layerId(el.slug, j))}
                         onAnimationEnd={(e) => {
-                          if ((top && e.animationName === "room-layer-down") || (leaving && e.animationName === "room-layer-up")) settle(el.slug);
+                          if ((top && e.animationName === "room-layer-down") || (leaving && e.animationName === "room-layer-up")) dispatch({ type: "settle", slug: el.slug });
                         }}
                       />
                     );
                   });
                 })}
 
-                {/* Tap areas: the curtain panels and the two pairs of cushions; each shows that item's next look. */}
-                {PANELS.map((p, i) => (
-                  <button key={`curtains-${i}`} type="button" tabIndex={-1} aria-hidden="true" data-area="curtains" className="room-area z-10" style={p} onClick={() => nextLook(at("curtains"))} />
-                ))}
-                {PAIRS.map((p, i) => (
-                  <button key={`cushions-${i}`} type="button" tabIndex={-1} aria-hidden="true" data-area="cushions" className="room-area z-10" style={p} onClick={() => nextLook(at("cushions"))} />
-                ))}
+                {/* Tap areas: the outline of each listed item; each shows that item's next look. */}
+                {ELEMENTS.flatMap((el) =>
+                  el.taps.map((t, k) => (
+                    <button
+                      key={`${el.slug}-${k}`}
+                      type="button"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      data-area={el.slug}
+                      className="room-area"
+                      style={{ ...box(t.box), clipPath: t.clipPath, zIndex: 100 + el.z }}
+                      onClick={() => nextLook(at(el.slug))}
+                    />
+                  )),
+                )}
 
                 {/* Tap points */}
                 {ELEMENTS.map((el, i) => {
@@ -269,10 +404,10 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                       key={el.slug}
                       type="button"
                       onClick={() => nextLook(i)}
-                      aria-label={`${el.name}: ${el.looks[look[el.slug]].name}. Show the next fabric`}
+                      aria-label={`${el.name}: ${el.looks[chosen(s, el.slug)].name}. Show the next ${noun(el)}`}
                       data-spot={el.slug}
-                      className="room-spot z-20 flex h-11 w-11 items-center justify-center"
-                      style={{ ...SPOTS[el.slug], ["--i" as string]: i } as CSSProperties}
+                      className="room-spot flex h-11 w-11 items-center justify-center"
+                      style={{ ...point(SPOTS[el.slug]), zIndex: 200, ["--i" as string]: i } as CSSProperties}
                     >
                       {!tried[el.slug] && <span aria-hidden="true" className="spot-ring absolute h-5 w-5 rounded-full bg-white/70 sm:h-6 sm:w-6" style={{ animationDelay: `${i * 340}ms` }} />}
                       <span
@@ -288,25 +423,26 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                 })}
 
                 <p
-                  className="room-hint pointer-events-none absolute top-4 left-4 z-20 rounded-full bg-ivory/95 px-4 py-2 text-[0.8rem] font-medium text-ink shadow-[0_6px_20px_-10px_rgba(0,0,0,0.4)]"
+                  className="room-hint pointer-events-none absolute top-4 left-4 rounded-full bg-ivory/95 px-4 py-2 text-[0.8rem] font-medium text-ink shadow-[0_6px_20px_-10px_rgba(0,0,0,0.4)]"
+                  style={{ zIndex: 200 }}
                   data-gone={picked ? "" : undefined}
                   aria-hidden={picked}
                 >
-                  Tap the curtains or the cushions to change them
+                  Tap {LIST} to change them
                 </p>
               </div>
             </div>
 
-            {/* The item open in the panel and its looks. Both items' contents share one grid cell, so the
-                panel keeps the taller one's height and nothing below it moves when the item changes. */}
-            <div data-reveal style={{ ["--reveal-delay" as string]: 2 }}>
+            {/* The item open in the panel and its looks. Every item's contents share one grid cell, so the
+                panel keeps the tallest one's height and nothing below it moves when the item changes. */}
+            <div data-reveal style={{ ["--reveal-delay" as string]: 2 }} onPointerDown={() => touch(ELEMENTS[active].slug)} onFocus={() => touch(ELEMENTS[active].slug)} onKeyDown={() => touch(ELEMENTS[active].slug)}>
               <p className="sr-only" aria-live="polite">
                 {said}
               </p>
               <div className="flex h-full flex-col rounded-[1.75rem] bg-ivory p-6 sm:p-7">
                 {/* The item's name, and arrows to the other items (they stay put while the looks below slide in). */}
                 <p key={`label-${active}`} className={`section-label ${dir ? "look-panel-in" : ""}`}>
-                  {collection(ELEMENTS[active]).name}
+                  {collection(ELEMENTS[active])?.name ?? ELEMENTS[active].name}
                 </p>
                 <div className="mt-1.5 flex items-center justify-between gap-3">
                   <h3 key={`title-${active}`} className={`text-[1.6rem] leading-tight font-medium sm:text-[1.75rem] ${dir ? "look-panel-in" : ""}`}>
@@ -338,9 +474,11 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                 <div className="grid flex-1">
                   {ELEMENTS.map((el, i) => {
                     const on = i === active;
-                    const current = el.looks[look[el.slug]];
+                    const sel = chosen(s, el.slug);
+                    const current = el.looks[sel];
                     const full = current.full ?? current.name;
                     const col = collection(el);
+                    const swatches = opened.includes(el.slug);
                     const enquire = whatsappBase
                       ? `${whatsappBase}?text=${encodeURIComponent(`Hello, I'd like to know more about the "${full}" ${el.name.toLowerCase()} from the interactive room on your website.`)}`
                       : null;
@@ -353,35 +491,39 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                         style={on && dir ? ({ ["--dx" as string]: `${dir * 24}px` } as CSSProperties) : undefined}
                       >
                         <p id={`room-pick-${el.slug}`} className="mt-6 text-[0.72rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">
-                          Choose a fabric
+                          {el.pick}
                         </p>
-                        <div role="radiogroup" aria-labelledby={`room-pick-${el.slug}`} className={`mt-3 grid ${el.cols} gap-3`}>
-                          {el.looks.map((l, j) => {
-                            const sel = j === look[el.slug];
-                            return (
-                              // The swatch alone, with no name under it (the client's choice, 18 Dec 2026); the name
-                              // is in the "In the room" box and read out by screen readers.
-                              <button
-                                key={l.key}
-                                type="button"
-                                role="radio"
-                                aria-checked={sel}
-                                aria-label={l.full ?? l.name}
-                                onClick={() => show(i, j)}
-                                data-look={l.key}
-                                className="group flex justify-center"
+                        <div role="radiogroup" aria-labelledby={`room-pick-${el.slug}`} className="mt-3 grid grid-cols-4 gap-3">
+                          {el.looks.map((l, j) => (
+                            // The swatch alone, with no name under it (the client's choice, 18 Dec 2026); the name
+                            // is in the "In the room" box and read out by screen readers.
+                            <button
+                              key={l.key}
+                              type="button"
+                              role="radio"
+                              aria-checked={j === sel}
+                              aria-label={l.full ?? l.name}
+                              onClick={() => show(i, j)}
+                              onPointerEnter={() => touch(el.slug, j)}
+                              onFocus={() => touch(el.slug, j)}
+                              data-look={l.key}
+                              className="group flex justify-center"
+                            >
+                              <span
+                                className={`block min-w-0 rounded-full p-[3px] transition-[box-shadow,transform] duration-300 group-hover:scale-105 ${
+                                  j === sel ? "shadow-[0_0_0_2px_var(--color-terracotta)]" : "shadow-[0_0_0_1px_rgba(20,20,20,0.15)]"
+                                }`}
                               >
-                                <span
-                                  className={`block min-w-0 rounded-full p-[3px] transition-[box-shadow,transform] duration-300 group-hover:scale-105 ${
-                                    sel ? "shadow-[0_0_0_2px_var(--color-terracotta)]" : "shadow-[0_0_0_1px_rgba(20,20,20,0.15)]"
-                                  }`}
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={`/demo/room/${el.slug}-${l.key}-swatch.webp`} alt="" width={56} height={56} loading="lazy" decoding="async" className="block aspect-square h-auto w-14 max-w-full rounded-full object-cover" />
-                                </span>
-                              </button>
-                            );
-                          })}
+                                {swatches ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={swatchFile(el.slug, l.key)} alt="" width={56} height={56} loading="lazy" decoding="async" className="block aspect-square h-auto w-14 max-w-full rounded-full object-cover" />
+                                ) : (
+                                  // Same size as the swatch, so the panel's height never changes.
+                                  <span aria-hidden="true" className="block aspect-square h-auto w-14 max-w-full rounded-full" />
+                                )}
+                              </span>
+                            </button>
+                          ))}
                         </div>
 
                         <div key={current.key} className="look-panel-in mt-6 rounded-2xl bg-sand/70 px-4 py-3.5">
@@ -403,13 +545,15 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                               Enquire
                             </a>
                           )}
-                          <SiteLink
-                            href={col.href}
-                            className="btn inline-flex h-12 items-center gap-2 rounded-full border border-ink/15 px-5 text-[0.85rem] font-medium hover:border-ink hover:bg-ink hover:text-ivory"
-                          >
-                            View {col.name}
-                            <ArrowRightIcon className="btn-arrow h-4 w-4" />
-                          </SiteLink>
+                          {col && (
+                            <SiteLink
+                              href={col.href}
+                              className="btn inline-flex h-12 items-center gap-2 rounded-full border border-ink/15 px-5 text-[0.85rem] font-medium hover:border-ink hover:bg-ink hover:text-ivory"
+                            >
+                              View {col.name}
+                              <ArrowRightIcon className="btn-arrow h-4 w-4" />
+                            </SiteLink>
+                          )}
                         </div>
                       </div>
                     );

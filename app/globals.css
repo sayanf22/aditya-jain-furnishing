@@ -594,11 +594,10 @@ address {
 }
 
 /* Interactive room (components/home/room/RoomStudio.tsx): the client's room
-   photo, 16:9 on every screen, one photo per curtain look. The looks differ
-   only in the curtains (scripts/room/build-room.mjs), so the new photo is
-   wiped in from the top over the old one and only the curtains change. The
-   cushions are transparent layers over the photo (build-cushions.py), wiped
-   in the same way. */
+   photo, 16:9 on every screen. Every look other than an item's own is a
+   transparent layer over the photo (scripts/room/build-layers.py), wiped in
+   from the top over the old one, with edge layers between items
+   (scripts/room/stack.py). */
 .room-frame {
   container-type: size;
   touch-action: pan-y;

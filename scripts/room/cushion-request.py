@@ -2,7 +2,7 @@
 # client's room photo (intaractive_home/image.png, 1672x941). Method: the "room-photo-edits" Kiro skill.
 # The cushions are small in the full photo (each printed one about 165x120 px), so the picture being
 # edited is a 16:9 crop around the sofa (CROP), enlarged 1.51x to 1280x720: the model gets more pixels
-# for the print, the folds and the shading, and build-cushions.py scales its result back down into the
+# for the print, the folds and the shading, and build-layers.py cushions scales its result back down into the
 # photo. The crop keeps the bottom of the window and the curtains above the sofa, so the model still
 # sees where the light comes from.
 # A look re-covers all four cushions: at each end of the sofa the printed one in front and the plain
@@ -21,7 +21,7 @@ import numpy as np
 SRC = "intaractive_home/image.png"
 MASK = "scripts/room/cushions-mask.png"
 OUT = ".stock/room/cushions"
-CROP = (409, 281, 1257, 758)  # x0, y0, x1, y1 in the photo: 848x477 (16:9), shared with build-cushions.py
+CROP = (409, 281, 1257, 758)  # x0, y0, x1, y1 in the photo: 848x477 (16:9), shared with items/cushions.py (build-layers.py)
 CLOSE = (495, 440, 1175, 600)  # all four cushions and a little sofa around them
 RW, RH = 1280, 720
 

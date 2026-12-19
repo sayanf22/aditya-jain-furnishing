@@ -161,7 +161,7 @@ def fill_from(img, clean, target, sigmas=(2.5, 5, 10, 20)):
 
 
 def resize_rgba(bgr, a, size):
-    """Premultiplied resize (as build-cushions.layer_at), so soft edges keep their colour."""
+    """Premultiplied resize (also used by build-layers.py), so soft edges keep their colour."""
     pre = cv2.resize(bgr * a[..., None], size, interpolation=cv2.INTER_AREA)
     a = cv2.resize(a, size, interpolation=cv2.INTER_AREA)
     bgr = np.where(a[..., None] > 1e-4, pre / np.maximum(a[..., None], 1e-4), 0)

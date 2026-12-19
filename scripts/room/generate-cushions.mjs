@@ -19,7 +19,7 @@
 // The room has a printed cushion in front of a plain one at each end, so one request re-covers all
 // four, as the client's photo pairs them. The raw result goes to .stock/room/cushions/raw-<look>.png. A look that already has a raw
 // is only requested again with --again, and the earlier raw is then kept as raw-<look>-v<n>.png.
-// build-cushions.py takes only the cushions from the raw.
+// build-layers.py cushions takes only the cushions from the raw.
 import { readFile, writeFile, rename, access } from "node:fs/promises";
 import { openaiKey } from "./openai-key.mjs";
 

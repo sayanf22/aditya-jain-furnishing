@@ -373,7 +373,7 @@ cv2.imwrite(f"{OUT}/front.png", front)
 
 
 def resize_rgba(rgb, al, size):
-    """Premultiplied resize (as build-cushions.layer_at), so soft edges keep their colour."""
+    """Premultiplied resize (as build-layers.py does), so soft edges keep their colour."""
     pre = cv2.resize(rgb * al[..., None], size, interpolation=cv2.INTER_AREA)
     al = cv2.resize(al, size, interpolation=cv2.INTER_AREA)
     rgb = np.where(al[..., None] > 1e-4, pre / np.maximum(al[..., None], 1e-4), 0)
