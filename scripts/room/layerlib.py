@@ -137,8 +137,11 @@ def eval_fit(fit, box):
     return np.dstack([B @ np.float32(c) for c in fit["coef"]]).astype(np.float32)
 
 
-def fill_from(img, clean, target, sigmas=(2.5, 5, 10, 20)):
-    """Normalized Gaussian convolution of img over `clean`, at the `target` pixels (widened where thin)."""
+def fill_from(img, clean, target, sigmas=(2.5, 5, 10, 20), own=None):
+    """Normalized Gaussian convolution of img over `clean`, at the `target` pixels (widened where thin).
+    own (opt-in, BAND_OWN in items/<item>.py): target pixels that keep img's own values instead. A fill from the
+    clean interior reaches across the edge, so on an edge that darkens towards its outline (the rug's face above
+    its floor shadow) it lifts the darker bottom rows into a light line; img's own values keep them."""
     H, W = clean.shape
     out_full = np.zeros(img.shape, np.float32)
     if not target.any():
@@ -157,7 +160,53 @@ def fill_from(img, clean, target, sigmas=(2.5, 5, 10, 20)):
         out[ok] = num[ok] / den[ok, None]
         done |= ok
     out_full[y0:y1, x0:x1] = out
+    if own is not None:
+        out_full[own] = img[own]
     return out_full
+
+
+def front_face(gen, ph, lab, under, ramp=(30, 8), max_shift=8.0, win=61):
+    """Moves the raw's front edge onto the photo's, column by column (opt-in, FRONT_FACE in items/<item>.py).
+    A whole-photo request can draw the item a few px larger at its front; the outline then cuts off the face's
+    dark bottom rows and leaves its lit top right above the photo's floor shadow. In each column whose lowest
+    item pixel sits on `under`, the shift (0 to max_shift px, 0.25 px steps) is the one whose luminance profile
+    across the edge (8 px in to 6 px out, averaged over `win` columns) best matches the photo's (normalized
+    cross-correlation). Rows from ramp[1] px in to 3 px out sample the raw that much lower; the shift eases to 0
+    at ramp[0] px in, so the rest of the item is unchanged. Returns the moved gen and the shift per column."""
+    H, W = lab.shape
+    lum = lambda im: im[..., 2] * 0.2126 + im[..., 1] * 0.7152 + im[..., 0] * 0.0722
+    has = lab.any(0)
+    last = np.where(has, H - 1 - np.argmax(lab[::-1], 0), -1)
+    x_all = np.arange(W)
+    cols = x_all[has & (last - ramp[0] >= 0) & (last + max_shift + 8 < H)]
+    cols = cols[under[last[cols] + 1, cols]]
+    shift = np.zeros(W, np.float32)
+    if len(cols) < win:
+        return gen, shift
+    f = np.arange(-8, 6 + max_shift + 1e-3, 0.25)
+    yy = last[cols][:, None] + f[None, :]
+    y0 = np.floor(yy).astype(int)
+    t = (yy - y0).astype(np.float32)
+    prof = lambda L: L[y0, cols[:, None]] * (1 - t) + L[y0 + 1, cols[:, None]] * t
+    k = np.ones(win, np.float32) / win
+    smooth = lambda A: np.stack([np.convolve(np.pad(A[:, j], win // 2, mode="edge"), k, "valid") for j in range(A.shape[1])], 1)
+    P, R = smooth(prof(lum(ph))), smooth(prof(lum(gen)))
+    n = int(round(14 / 0.25)) + 1
+    z = lambda A: (A - A.mean(1, keepdims=True)) / np.maximum(A.std(1, keepdims=True), 1e-3)
+    pw = z(P[:, :n])
+    cc = np.stack([(pw * z(R[:, s:s + n])).mean(1) for s in range(int(max_shift / 0.25) + 1)], 1)
+    sh = smooth((cc.argmax(1) * 0.25).astype(np.float32)[:, None])[:, 0]
+    out = gen.copy()
+    T, F = ramp
+    rows = np.arange(H, dtype=np.float32)
+    for x, s in zip(cols, sh):
+        ys = np.arange(last[x] - T, last[x] + 4)
+        w = np.clip((ys - last[x] + T) / (T - F), 0, 1)
+        src = ys + s * w * w * (3 - 2 * w)
+        for c in range(3):
+            out[ys, x, c] = np.interp(src, rows, gen[:, x, c])
+    shift[cols] = sh
+    return out, shift
 
 
 def resize_rgba(bgr, a, size):

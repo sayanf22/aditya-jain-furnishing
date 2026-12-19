@@ -119,6 +119,11 @@ def build_look(look, s):
     aligned, (dx, dy), shifts = align(raw)
     gen = to_photo(aligned, look)
     info = {"look": look, "shift": [round(dx, 3), round(dy, 3)], "shifts": [[n, round(a, 3), round(b, 3)] for n, a, b in shifts], "s": s, "broad": cfg.BROAD}
+    if getattr(cfg, "FRONT_FACE", None):
+        # Opt-in (FRONT_FACE = the object under the item's front edge): the raw's front edge moved onto the photo's.
+        gen, face = ll.front_face(gen, ph, LAB, st.labels == st.z(cfg.FRONT_FACE))
+        on = face[face > 0]
+        info["front_face_px"] = [round(float(np.median(on)), 2), round(float(on.max()), 2), int(on.size)] if on.size else [0, 0, 0]
     if cfg.RING:
         area = np.ones((H, W), bool)
         if cfg.REQUEST != "photo":
@@ -147,7 +152,8 @@ def build_look(look, s):
     if FIT:
         info["fit"] = FIT
     info["shade_bgr"] = [round(float(v), 2) for v in SHADE]
-    fill = ll.fill_from(gen, CLEAN, AS_FRONT | AS_BACK)
+    # BAND_OWN "front" (opt-in): where the item is the front, its band keeps the new pixels (layerlib.fill_from).
+    fill = ll.fill_from(gen, CLEAN, AS_FRONT | AS_BACK, own=AS_FRONT if getattr(cfg, "BAND_OWN", None) == "front" else None)
     rgb = np.where(INTERIOR[..., None], gen, np.where((AS_FRONT | AS_BACK)[..., None], fill, 0))
     a = np.where(INTERIOR | AS_BACK, 1.0, np.where(AS_FRONT, st.alpha, 0.0)).astype(np.float32)
     x0, y0, x1, y1 = BOX
