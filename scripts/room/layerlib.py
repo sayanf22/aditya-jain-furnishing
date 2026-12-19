@@ -209,6 +209,68 @@ def front_face(gen, ph, lab, under, ramp=(30, 8), max_shift=8.0, win=61):
     return out, shift
 
 
+def edge_pull(gen, lab, zones, span=12, kmin=1.0, kmax=4.0, win=21, old=None, use_old=False):
+    """Pulls the raw's fabric out to the item's outline along nearly straight outer edges (opt-in, EDGE_PULL in
+    items/<item>.py), side "left" for an edge on the item's left, "right" on its right, "top" along its top.
+    A whole-photo request draws the edge of a curtain a few px inside the photo's in places, and keeps the old
+    wallpaper there (velvet-fuchsia, the left heading: the leaf's olive at x 587-589; jacquard-blue, the right hem: a
+    dark green line 2 px in), which a new wallpaper shows as a line along the curtain. Per row, inwards from the
+    outline's outermost column: a pixel is fabric when it is closer to the fabric (the median 10-16 px in, 7 rows)
+    than to the raw's own wall just outside (3-6 px out); k is the first of two fabric columns, then a running
+    median over `win` rows, clipped to kmin-kmax. The `span` px inside the outline sample the raw from k + i (span -
+    k) / span px in, so the fabric reaches the outline and eases into the raw's own at `span`; nothing else changes.
+    zones: a list of (side, x0, x1, y0, y1); side "top" (a top edge, pulled up from below) works on the transpose,
+    with `old` (the photo) as what the raw kept instead of the wall outside (above a heading is the black rod, so the
+    old peach heading is nearer the fabric than the rod), and kmin 0, so a top the raw drew right stays as it is.
+    Returns the moved gen and the mean k per zone."""
+    out = gen.copy()
+    info = {}
+    for n, (side, x0, x1, y0, y1) in enumerate(zones):
+        if side == "top":
+            # A heading's folds run down, so a pull up per column hardly shows: a 3-column median keeps the small
+            # bumps between the rings (velvet-fuchsia: 4 columns at x 590-593).
+            t, i_t = edge_pull(out.transpose(1, 0, 2).copy(), lab.T.copy(), [("left", y0, y1, x0, x1)], span, 0.0, kmax, 3,
+                               old=old.transpose(1, 0, 2), use_old=True)
+            out = t.transpose(1, 0, 2).copy()
+            info[f"top {x0}-{x1}"] = i_t.get("left 0")
+            continue
+        step = 1 if side == "left" else -1
+        rows, edges, ks = [], [], []
+        for y in range(y0, y1):
+            c = np.nonzero(lab[y, x0:x1])[0]
+            if c.size < span + 6:
+                continue
+            e = x0 + (c.min() if side == "left" else c.max())
+            at = lambda a, b: [e + step * i for i in range(a, b)]
+            r = slice(max(0, y - 3), y + 4)
+            fab = np.median(out[r][:, at(10, 17)].reshape(-1, 3), 0)
+            wal = np.median(out[r][:, at(-6, -2)].reshape(-1, 3), 0)
+            isfab = [np.abs(out[y, x] - fab).max() < np.abs(out[y, x] - (old[y, x] if use_old else wal)).max() for x in at(0, 10)]
+            k = next((i for i in range(9) if isfab[i] and isfab[i + 1]), 0)
+            rows.append(y)
+            edges.append(e)
+            ks.append(k)
+        if not rows:
+            continue
+        ks = np.array(ks, np.float32)
+        h = win // 2
+        ks = np.array([np.median(ks[max(0, j - h):j + h + 1]) for j in range(len(ks))], np.float32)
+        ks = np.clip(ks, kmin, kmax)
+        # Then a Gaussian over rows (sigma win / 4), so k changes smoothly: a step in k is a step in the fabric's folds.
+        sig = max(win / 4, 0.5)
+        g = np.exp(-0.5 * (np.arange(-3 * int(np.ceil(sig)), 3 * int(np.ceil(sig)) + 1) / sig) ** 2)
+        ks = (np.convolve(np.pad(ks, len(g) // 2, mode="edge"), g / g.sum(), "valid")).astype(np.float32)
+        i = np.arange(span + 1, dtype=np.float32)
+        for y, e, k in zip(rows, edges, ks):
+            xd = e + step * i.astype(int)
+            xs = e + step * (k + i * (span - k) / span)
+            for ch in range(3):
+                line = out[y, :, ch].copy()
+                out[y, xd, ch] = np.interp(xs, np.arange(len(line), dtype=np.float32), line)
+        info[f"{side} {n}"] = round(float(ks.mean()), 2)
+    return out, info
+
+
 def spill_weight(st, ph, item, backs, px=2.5, floor=3.0, max_alpha=0.75, smooth=0.6):
     """Where the photo shows the item's own colour just outside its outline (opt-in, SPILL in items/<item>.py).
     The original's colour spills 1-2 px onto the objects behind it (the mustard ottoman's on the rug and the sofa

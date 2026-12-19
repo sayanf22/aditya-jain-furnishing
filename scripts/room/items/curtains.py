@@ -28,8 +28,17 @@ RING = False  # build-room.mjs never matched exposure; the approved looks stay a
 # of its final (q88: the grey-green weave p99 12).
 ENCODE = {"quality": 92, "smartSubsample": True}
 # Per look (build-layers.py ENCODE_LOOK): the fuchsia velvet's saturated pinks stay p99 10 even at q97 (43 KB at 1672);
-# near-lossless 40 keeps it p99 4 at 56 KB.
-ENCODE_LOOK = {"velvet-fuchsia": {"nearLossless": True, "quality": 40}}
+# near-lossless 40 keeps it p99 4 at 56 KB. The pale weave after the edge pull is p99 9 at q92, q95 (34 KB).
+ENCODE_LOOK = {"velvet-fuchsia": {"nearLossless": True, "quality": 40}, "weave-beige": {"quality": 95, "smartSubsample": True}}
+# The outer edges (build-layers.py EDGE_PULL, layerlib.edge_pull): the raws start their fabric 1-4 px inside the
+# photo's outer edge in places, with the old wallpaper's leaves in between (velvet-fuchsia's left heading,
+# jacquard-blue's right hem), a line along the curtain over a new wallpaper, and their headings' tops a little low
+# under the rod, with the old peach heading above (velvet-fuchsia: x 590-593, y 39-40). The fabric is pulled out to
+# the outline: (side, x0, x1, y0, y1).
+# The inner edges too where the wall strip above the window is behind them (down to y 80; jacquard-blue: peach at
+# x 717-719, y 45-75).
+EDGE_PULL = [("left", 540, 625, 42, 447), ("right", 1055, 1130, 42, 447), ("top", 584, 722, 25, 75), ("top", 955, 1092, 25, 75),
+             ("right", 690, 735, 42, 80), ("left", 940, 985, 42, 80)]
 SWATCH = (614, 157, 708, 251)  # build-room.mjs: (470 sx, 120 sy) and 72 s1, the left panel's lit middle
 PROFILE = {"cols": [(577, 60, 726, 400), (950, 60, 1097, 400)]}  # curtain-checks.py
 # Outer and inner edges of both panels, the heading under the rod, the hems behind the sofa (curtain-checks.py).

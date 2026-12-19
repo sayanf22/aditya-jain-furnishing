@@ -165,15 +165,40 @@ reach = np.zeros(H * W, np.float32)
 np.maximum.at(reach, near_obj[g0], d_obj[g0])
 reach = cv2.dilate(reach.reshape(H, W), np.ones((9, 9), np.uint8)).ravel()[near_obj]
 ghost = zone & plain & (reach > 0) & (d_obj <= reach + 1)
-# On a plain ground the wall within HEM_PX photo px of the curtains' outer hems is refilled too: the model draws each
-# hem 2-3 px wider than the photo has it, with its own shadow line beside it, too close to the wallpaper's colour to
-# be a candidate (texture-greige, left hem: a pale strip at photo x 578-580 and a dark line at 576).
+# Beside the curtains' outer hems the model draws each hem 2-5 px wider than the photo has it, with its own shadow
+# line beside it, too close to the wallpaper's colour to be a candidate (texture-greige, left hem: a pale strip at
+# photo x 578-580 and a dark line at 576; texture-silver: a pale strip at x 574-578; floral-gold: a pale line 2 px
+# out, luminance 111 on the charcoal ground's 78). The wallpaper is pulled in to the hem: per row, the wall's first
+# span px beside the curtain sample the raw from k + i (span - k) / span px out, so the model's hem is pushed under
+# the curtain and the paper eases into the raw at span. (A mirrored refill drew chevrons out of the palms' diagonal
+# veins and paired texture-silver's flecks across the strip.) k is HEM_PX on a print, HEM_PX_PLAIN on a plain ground,
+# whose pale hems reach further out; the span is HEM_SPAN, 6 px longer on a plain ground.
 HEM_PX = 4
+HEM_PX_PLAIN = 6
+HEM_SPAN = 16  # photo px
 cur = lab == st.z("curtains")
 d_cur = cv2.distanceTransform((~cur).astype(np.uint8), cv2.DIST_L2, 3)
 cols = np.arange(W)[None, :]
 outer = (cols < 600 * W / PW) | (cols > 1080 * W / PW)
-ghost |= wall & plain & outer & (d_cur <= HEM_PX * W / PW)
+hem = wall & outer & (d_cur <= HEM_PX * W / PW)
+print_hem = plain[hem].mean() < 0.5
+k = (HEM_PX if print_hem else HEM_PX_PLAIN) * W / PW
+span = (HEM_SPAN if print_hem else HEM_SPAN + 6) * W / PW
+i = np.arange(int(np.ceil(span)) + 1, dtype=np.float32)
+for side, (x0, x1) in (("left", (0, round(600 * W / PW))), ("right", (round(1080 * W / PW), W))):
+    for y in range(round(42 * H / PH), round(447 * H / PH)):
+        c = np.nonzero(cur[y, x0:x1])[0]
+        if not c.size:
+            continue
+        e = x0 + (c.min() - 1 if side == "left" else c.max() + 1)  # the wall's first column beside the curtain
+        step = -1 if side == "left" else 1
+        xd = e + step * i.astype(int)
+        if xd.min() < 0 or xd.max() >= W or not wall[y, xd].all():
+            continue
+        xs = e + step * (k + i * (span - k) / span)
+        for ch in range(3):
+            warped[y, xd, ch] = np.interp(xs, np.arange(W, dtype=np.float32), warped[y, :, ch])
+print(f"wall {look}: outer hems {100 * plain[hem].mean():.0f}% plain: pulled in by {k * PW / W:.0f} photo px over {span * PW / W:.0f}")
 ghost = zone & (cv2.dilate((ghost | ghost0).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
 known = wall & ~ghost
 low = cv2.inpaint(warped.clip(0, 255).astype(np.uint8), (~known).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)

@@ -85,16 +85,36 @@ OTTOMAN_CORNER = [(1024, 711), (1031, 711), (1031, 713.5), (1024, 713.5)]
 # Curtain panels: panels.mjs scaled to the photo is a box with a margin (left 577-726, right 949-1097, y 35-445);
 # the panels' own edges, read off 3x crops, sit 3-9 px inside it.
 CURTAINS = {"left": [(580.5, 33), (720, 33), (720, 447), (580.5, 447)], "right": [(957, 33), (1088.5, 33), (1088.5, 447), (957, 447)]}
-# The outer hems below the headings, fitted to the photo's column profiles where no print touches them: both panels
-# flare a little towards the floor. Left: the first curtain column is 583 at y 133, 581 at 253, 579.6 at 373 and
-# 579 at 413. Right: the last one ends at 1093.5 at y 130, 1095 at 245 (the hem's shadow line at 1095-1096 is the
-# wall's) and 1098 at 380-440 (the print is cut straight at 1097, from 1098-1099). Per side: (clip, add) polygons; the add is the 12 px of fabric inside the hem, where GrabCut left wall slivers.
-HEM_L = lambda y: 583 - (y - 133) * 0.0143
-HEM_R = lambda y: 1093.5 + (y - 130) * 0.0145
-HEM = {"left": ([(560, 15), (740, 15), (740, 447), (HEM_L(447), 447), (HEM_L(100), 100), (560, 100)],
-                [(HEM_L(100), 100), (HEM_L(100) + 12, 100), (HEM_L(447) + 12, 447), (HEM_L(447), 447)]),
-       "right": ([(940, 15), (1110, 15), (1110, 130), (HEM_R(130), 130), (HEM_R(447), 447), (940, 447)],
-                 [(HEM_R(130) - 12, 130), (HEM_R(130), 130), (HEM_R(447), 447), (HEM_R(447) - 12, 447)])}
+# The outer edges, from the top of each heading down to the hem: boundary x (between pixel columns) per y, fitted to the
+# photo's occlusion edges, the rows where a dark part of the print touches the curtain (the 50% crossing between the
+# curtain and the print: 101 rows left, rms 0.25 px; 42 rows right, rms 0.36 px; .stock/room/hems/hem-fit.py). Both
+# panels flare towards the floor, the headings more (left 586.7 at y 40 to 582 at 133; right 1088.7 at 66 to 1093 at
+# 132). GrabCut cannot find these edges where the curtain meets the print's peach ground (peach on peach): it took 5-6 px
+# of the ground beside the right heading (y 46-82) into the curtain and bit into the curtain round the leaves (y 60-130),
+# which showed as notches and tabs of the old wallpaper by a new curtain or wallpaper, and the straight hems that
+# replaced it below the headings sat up to 1.5 px inside the right hem at y 350-447. Per side: (clip, add) polygons;
+# the add is the 12 px of fabric inside the edge (from just under the rings), where GrabCut left wall slivers.
+HEM_PTS = {"left": [(15, 586.7), (40, 586.7), (133, 581.95), (447, 578.95)],
+           "right": [(15, 1088.6), (66, 1088.7), (132, 1093.0), (225, 1095.1), (365, 1098.2), (447, 1099.5)]}
+HEM_LINE = {s: (lambda p: (lambda y: float(np.interp(y, [q[0] for q in p], [q[1] for q in p]))))(p) for s, p in HEM_PTS.items()}
+HEM_TOP = 42  # under the rings: the add strip starts here
+HEM_RAMP = 1.6  # px: alpha across the outer edges is a linear ramp this wide (10-90% over 1.3 px, as the photo's edge)
+
+
+def hem_polys(side):
+    L, pts = HEM_LINE[side], HEM_PTS[side]
+    ys = [y for y, _ in pts]
+    add_ys = [HEM_TOP] + [y for y in ys if HEM_TOP < y < 447] + [447]
+    if side == "left":
+        clip = [(740, 15), (740, 447)] + [(L(y), y) for y in reversed(ys)]
+        add = [(L(y), y) for y in add_ys] + [(L(y) + 12, y) for y in reversed(add_ys)]
+    else:
+        clip = [(940, 15), (940, 447)] + [(L(y), y) for y in reversed(ys)]
+        add = [(L(y), y) for y in add_ys] + [(L(y) - 12, y) for y in reversed(add_ys)]
+    return clip, add
+
+
+HEM = {s: hem_polys(s) for s in ("left", "right")}
 SOFA = [(537, 460), (538, 450), (542, 445), (550, 443), (650, 442), (750, 442), (825, 443), (832, 446), (836, 451), (840, 446), (847, 443), (950, 442), (1050, 442),
         (1122, 443), (1128, 446), (1131, 452), (1132, 470), (1133, 500), (1180, 501), (1206, 504), (1214, 509), (1218, 517), (1219, 560), (1219, 640), (1218, 672),
         (1214, 679), (1205, 681), (500, 681), (460, 681), (452, 679), (448, 672), (447.5, 640), (447.5, 530), (449, 518), (454, 511), (463, 506), (480, 502), (510, 500), (536, 500)]
@@ -129,8 +149,8 @@ PARTS = {
     "back": [{"name": "skirting", "nogc": True, "polys": [[(0, SKIRT_TOP + 1), (1672, SKIRT_TOP + 1), (1672, 663.5), (0, 663.5)]]},
              {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]]}],
     "rug": [{"name": "rug", "polys": [RUG]}],
-    # Below the heading each panel's outer hem is the straight line HEM (GrabCut bulged the left one 5-6 px into the
-    # print's flowers at y 175-210 and 280-330, and stopped the right one 5-6 px inside its hem below y 355).
+    # Each panel's outer edge is the fitted line HEM_PTS from the heading's top to the hem (GrabCut bulged the left one
+    # 5-6 px into the print's flowers at y 175-210 and 280-330, and stopped the right one 5-6 px inside its hem below y 355).
     "curtains": [{"name": "left", "polys": [CURTAINS["left"]], "clip": [HEM["left"][0]], "add": [HEM["left"][1]]},
                  {"name": "right", "polys": [CURTAINS["right"]], "clip": [HEM["right"][0]], "add": [HEM["right"][1]]}],
     "sofa": [{"name": "sofa", "polys": [SOFA]}],
@@ -369,6 +389,17 @@ for f in np.unique(front[band]):
     q = np.clip(cv2.resize(q, (W, H), interpolation=cv2.INTER_AREA), 0, 1)
     sel = band & (front == f)
     alpha[sel] = q[sel]
+# The curtains' outer edges: alpha from the fitted edge instead of the guided filter. Where the curtain meets the print's
+# peach ground the guide has no contrast, so the filter made a 4-5 px soft band there (1093-1099 at the right hem); that
+# laid the curtain's colour 2-3 px out over a new wallpaper, a light line beside the dark palms, and darkened the hem's
+# last columns. A linear ramp of HEM_RAMP px across the line, as the photo's own edge where the print's leaves touch it.
+gy, gx = np.mgrid[0:H, 0:W].astype(np.float32) + 0.5
+for side, zone in (("left", gx < 600), ("right", gx > 1075)):
+    e = np.interp(gy[:, 0], [q[0] for q in HEM_PTS[side]], [q[1] for q in HEM_PTS[side]]).astype(np.float32)[:, None]
+    sd = (gx - e) if side == "left" else (e - gx)  # + into the curtain
+    sel = band & (front == IDX["curtains"]) & (back == IDX["wall"]) & zone & (gy >= HEM_TOP) & (gy <= 447) & (np.abs(sd) <= 3)
+    alpha[sel] = np.clip(0.5 + sd / HEM_RAMP, 0, 1)[sel]
+    print(f"curtains {side} outer edge: {int(sel.sum())} band px with alpha from the fitted edge")
 a8 = np.where(band, np.round(alpha * 255), 255).astype(np.uint8)
 a = a8.astype(np.float32) / 255
 

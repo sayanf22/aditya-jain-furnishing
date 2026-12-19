@@ -126,6 +126,9 @@ def build_look(look, s):
         gen, face = ll.front_face(gen, ph, LAB, st.labels == st.z(cfg.FRONT_FACE))
         on = face[face > 0]
         info["front_face_px"] = [round(float(np.median(on)), 2), round(float(on.max()), 2), int(on.size)] if on.size else [0, 0, 0]
+    if getattr(cfg, "EDGE_PULL", None):
+        # Opt-in (EDGE_PULL = {side: zone}): the raw's fabric pulled out to the outline along the outer edges.
+        gen, info["edge_pull_k"] = ll.edge_pull(gen, LAB, cfg.EDGE_PULL, old=ph)
     if cfg.RING:
         area = np.ones((H, W), bool)
         if cfg.REQUEST != "photo":
