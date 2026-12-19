@@ -111,6 +111,7 @@ SHADE = BROAD_IMG[LAB][_dark].mean(0)
 FABRIC = cv2.GaussianBlur(ll.ero(LAB, 2).astype(np.float32), (0, 0), 2)
 INTERIOR, AS_FRONT, AS_BACK = st.item(item)
 CLEAN = st.clean(item)
+SPILL = ll.spill_weight(st, ph, item, **cfg.SPILL) if getattr(cfg, "SPILL", None) else None
 
 
 def build_look(look, s):
@@ -168,6 +169,11 @@ def build_look(look, s):
     fill = ll.fill_from(gen, CLEAN, AS_FRONT | AS_BACK, own=AS_FRONT if getattr(cfg, "BAND_OWN", None) == "front" else None)
     rgb = np.where(INTERIOR[..., None], gen, np.where((AS_FRONT | AS_BACK)[..., None], fill, 0))
     a = np.where(INTERIOR | AS_BACK, 1.0, np.where(AS_FRONT, st.alpha, 0.0)).astype(np.float32)
+    if SPILL:
+        # Opt-in (SPILL in the item's config): the original's colour that spills just outside the outline is covered
+        # by the new look's own edge (layerlib.spill_weight / spill_cover).
+        rgb, a = ll.spill_cover(ph, rgb, a, SPILL)
+        info["spill_px"] = int((SPILL[0] > 0).sum())
     x0, y0, x1, y1 = BOX
     outside = a.copy()
     outside[y0:y1, x0:x1] = 0

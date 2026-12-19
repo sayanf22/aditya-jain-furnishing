@@ -209,6 +209,65 @@ def front_face(gen, ph, lab, under, ramp=(30, 8), max_shift=8.0, win=61):
     return out, shift
 
 
+def spill_weight(st, ph, item, backs, px=2.5, floor=3.0, max_alpha=0.75, smooth=0.6):
+    """Where the photo shows the item's own colour just outside its outline (opt-in, SPILL in items/<item>.py).
+    The original's colour spills 1-2 px onto the objects behind it (the mustard ottoman's on the rug and the sofa
+    base), where the stack's alpha is about 0, so the back's edge layer keeps it under every new look. Per pixel of
+    a back within `px` of the item and in the item's band (so nothing outside the item and its bands changes): the spill is the Lab a*b* of what the page shows there with the backs at their
+    own looks (the photo and their edge layers), less the back's own colour 4-10 px out, along the direction from
+    that colour to the item's 3-8 px in (`backs`: the objects behind the item to look at). The weight is the alpha that leaves `floor` of it, at most max_alpha.
+    Depends on the photo and the stack only, so it is the same for every look."""
+    k = st.z(item)
+    lab = st.labels == k
+    dist_out = cv2.distanceTransform((~lab).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    dist_in = cv2.distanceTransform(lab.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    base = ph.copy()
+    for o in st.objects:
+        if o["z"] < k and st.edge(o["id"]):
+            over(base, st.edge(o["id"]))
+    to_ab = lambda im: cv2.cvtColor((np.clip(im, 0, 255) / 255).astype(np.float32), cv2.COLOR_BGR2LAB)[..., 1:]
+    ab, ab_base = to_ab(ph), to_ab(base)
+    spill = np.zeros(lab.shape, np.float32)
+    near = np.zeros(lab.shape, bool)
+    for name in backs:
+        bk = st.labels == st.z(name)
+        here = bk & (dist_out > 0) & (dist_out <= px) & st.band & (st.front == k)  # only the item's own bands
+        bg = fill_from(ab.copy(), bk & (dist_out >= 4) & (dist_out <= 10), here, sigmas=(3, 6, 12))
+        it = fill_from(ab.copy(), lab & (dist_in >= 3) & (dist_in <= 8), here, sigmas=(3, 6, 12))
+        v = it - bg
+        v /= np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
+        spill = np.where(here, np.maximum(((ab_base - bg) * v).sum(-1), 0), spill)
+        near |= here
+    w = np.where(near & (spill > floor), np.clip(1 - floor / np.maximum(spill, 1e-3), 0, max_alpha), 0).astype(np.float32)
+    if smooth:
+        # Normalized over the near pixels, so the weight runs smoothly along the outline instead of pixel by pixel.
+        m = near.astype(np.float32)
+        w = np.where(near, cv2.GaussianBlur(w * m, (0, 0), smooth) / np.maximum(cv2.GaussianBlur(m, (0, 0), smooth), 1e-3), 0)
+        w = np.minimum(w, max_alpha).astype(np.float32)
+    return w, near, lab, dist_in
+
+
+def spill_cover(ph, rgb, a, spill, shade=(0.45, 1.1)):
+    """The item's layer (full-photo BGR and alpha) over the spill_weight() pixels: alpha up to the weight, in the
+    new look's own colour 1-3 px inside the outline, shaded by the photo's luminance there over that edge's, so the
+    dark seam under the ottoman's rim stays dark and the lit side stays lit. Over a new back look the same pixels
+    are the look's soft outer edge."""
+    w, near, lab, dist_in = spill
+    edge = lab & (dist_in >= 1) & (dist_in <= 3)
+    lum = lambda im: im[..., 2] * 0.2126 + im[..., 1] * 0.7152 + im[..., 0] * 0.0722
+    L = lum(ph)
+    fab = fill_from(rgb, edge, near, sigmas=(1.5, 3, 6))
+    L_edge = fill_from(np.repeat(L[..., None], 3, -1), edge, near, sigmas=(1.5, 3, 6))[..., 0]
+    # The photo's luminance there, smoothed along the outline (normalized over the near pixels), so the back's own
+    # texture (the rug's dark lines) does not print into the new edge as dark ticks.
+    m = near.astype(np.float32)
+    L_near = cv2.GaussianBlur(L * m, (0, 0), 2) / np.maximum(cv2.GaussianBlur(m, (0, 0), 2), 1e-3)
+    fab = np.clip(fab * np.clip(L_near / np.maximum(L_edge, 1), *shade)[..., None], 0, 255)
+    na = np.maximum(a, w)
+    t = np.where(na > 0, (na - a) / np.maximum(na, 1e-6), 0)[..., None]
+    return rgb * (1 - t) + fab * t, na.astype(np.float32)
+
+
 def resize_rgba(bgr, a, size):
     """Premultiplied resize (also used by build-layers.py), so soft edges keep their colour."""
     pre = cv2.resize(bgr * a[..., None], size, interpolation=cv2.INTER_AREA)

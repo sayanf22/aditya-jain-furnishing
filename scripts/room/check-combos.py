@@ -73,7 +73,11 @@ def check_pair(front, back):
     for lf, lb in combos:
         looks = {i: lk for i, lk in ((front, lf), (back, lb)) if i in ITEMS}
         comp = ll.compose(st, ph, looks)
-        want = a * side(front, lf) + (1 - a) * side(back, lb)
+        af = a
+        if front in ITEMS and lf != ll.config(front).ORIG and getattr(ll.config(front), "SPILL", None):
+            # SPILL (opt-in): the front's layer covers the original's spill above the stack's alpha.
+            af = np.maximum(st.alpha, full(ll.item_layer(front, lf, st.obj[front]["box"]))[1])[..., None]
+        want = af * side(front, lf) + (1 - af) * side(back, lb)
         d = np.abs(comp - want).max(2)[band]
         page = ll.compose(st, ph, looks, webp_layers(looks))
         dw = np.abs(page - want).max(2)[band]
