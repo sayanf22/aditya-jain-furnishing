@@ -109,7 +109,9 @@ const sizes = (share = 1) =>
 const SPOTS: Record<Slug, number[]> = {
   curtains: [652, 248],
   cushions: [1002, 520],
-  sofa: [575, 615],
+  // The left arm's front: on a phone the dot's 44 px tap area covers about 103 photo px round it, and on the
+  // left seat (575, 615) it took a finger on the left printed cushion.
+  sofa: [474, 654],
   ottoman: [830, 790],
   rug: [1380, 840],
   wall: [1450, 240],
