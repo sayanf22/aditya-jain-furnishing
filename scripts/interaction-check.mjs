@@ -383,8 +383,12 @@ function roomTools(page, room, frameBox) {
   // The swatches show no name (client's choice); each one's name is its aria-label.
   const swatchText = await room.locator('[role="radio"]').evaluateAll((els) => els.map((e) => e.innerText.trim()).join(""));
   ok("swatches are circles only, with no names under them", swatchText === "", swatchText);
+  // The panel shows no look name either (the "In the room" box was removed at the client's request,
+  // 19 Dec 2026); the swatch's aria-label and the live region name it for screen readers.
+  const roomBox = await room.getByText("In the room", { exact: true }).count();
+  ok('the panel has no "In the room" box', roomBox === 0, `${roomBox}`);
   // Every look of every item from its swatch, the client's own last: the layer on top is that look's
-  // (none for the own), it has loaded, "In the room" names it, Enquire names it and View goes to the
+  // (none for the own), it has loaded, the live region names it, Enquire names it and View goes to the
   // item's collection (no View link for an item without one). The own look wipes the last one away.
   for (const it of items) {
     for (let n = 0; n < items.length && (await room.locator("h3").innerText()) !== NAME[it.slug]; n++) {
@@ -405,11 +409,11 @@ function roomTools(page, room, frameBox) {
       await R.settled(it.slug);
       at[it.slug] = it.looks.indexOf(key);
       const loaded = own || (await room.locator(`img.room-layer[data-item="${it.slug}"][data-layer="${key}"]`).evaluate((e) => e.complete && e.naturalWidth > 0));
-      const shown = await scope.locator(".look-panel-in").innerText();
+      const shown = await room.locator('[aria-live="polite"]').innerText();
       const enq = decodeURIComponent((await scope.getByRole("link", { name: "Enquire", exact: true }).getAttribute("href")) ?? "");
       const views = scope.locator("a", { hasText: /^View / });
       const view = (await views.count()) ? await views.first().getAttribute("href") : null;
-      const good = top === (own ? "none" : key) && loaded && shown.includes(`${label} ${item}`) && enq.includes(`"${label}" ${item}`) && view === COLLECTIONS[it.slug] && (!own || /inset\([1-9]/.test(clipOut));
+      const good = top === (own ? "none" : key) && loaded && shown === `${NAME[it.slug]}: ${label}` && enq.includes(`"${label}" ${item}`) && view === COLLECTIONS[it.slug] && (!own || /inset\([1-9]/.test(clipOut));
       picks.push(good ? key : { key, top, loaded, shown, enquire: enq.split("text=")[1], view, clipOut });
     }
     ok(`${it.slug}: each swatch shows its look, names it, Enquire names it, View goes to its collection; its own wipes the last away`, picks.every((p) => typeof p === "string"), JSON.stringify(picks));

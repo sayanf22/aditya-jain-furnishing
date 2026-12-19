@@ -247,7 +247,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
     const el = ELEMENTS[i];
     open(i);
     setTried((t) => ({ ...t, [el.slug]: true }));
-    setSaid(`${el.name}: ${el.looks[next].name}`);
+    setSaid(`${el.name}: ${el.looks[next].full ?? el.looks[next].name}`);
     dispatch({ type: "pick", slug: el.slug, look: next, still: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
   };
   const nextLook = (i: number) => show(i, following(s, ELEMENTS[i].slug));
@@ -495,8 +495,8 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                         </p>
                         <div role="radiogroup" aria-labelledby={`room-pick-${el.slug}`} className="mt-3 grid grid-cols-4 gap-3">
                           {el.looks.map((l, j) => (
-                            // The swatch alone, with no name under it (the client's choice, 18 Dec 2026); the name
-                            // is in the "In the room" box and read out by screen readers.
+                            // The swatch alone, with no name under it or beside it (the client's choice, 18 and 19 Dec
+                            // 2026); screen readers read the look's name from aria-label and the live region.
                             <button
                               key={l.key}
                               type="button"
@@ -524,13 +524,6 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                               </span>
                             </button>
                           ))}
-                        </div>
-
-                        <div key={current.key} className="look-panel-in mt-6 rounded-2xl bg-sand/70 px-4 py-3.5">
-                          <p className="text-[0.72rem] font-semibold tracking-[0.14em] text-muted uppercase">In the room</p>
-                          <p className="mt-0.5 text-[1rem] font-medium">
-                            {full} {el.name.toLowerCase()}
-                          </p>
                         </div>
 
                         <div className="mt-auto flex flex-wrap gap-3 pt-7">
