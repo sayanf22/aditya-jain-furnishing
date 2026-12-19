@@ -2,7 +2,7 @@
 import { NO_PHOTO, SITE_IMAGE_SLOTS, isHeroSlot, type Ok, type SiteImage, type SiteSettings, type Testimonial } from "../admin-api";
 import { audit } from "./audit";
 import type { Ctx } from "./context";
-import { bool, fail, idList, idParam, nullable, optText, parse, readJson, text, type Rule } from "./http";
+import { bool, fail, idList, idParam, int, nullable, optText, parse, readJson, text, type Rule } from "./http";
 import { removeUnusedMedia, toAsset } from "./media";
 import { applyOrder, bit, bumpVersion, checkImageKey } from "./shared";
 
@@ -128,27 +128,29 @@ export async function updateSettings(c: Ctx): Promise<SiteSettings> {
 
 // ------------------------------------------------------------ testimonials
 
-type TestimonialRow = { id: number; name: string; text: string; position: number; visible: number };
-const toTestimonial = (r: TestimonialRow): Testimonial => ({ id: r.id, name: r.name, text: r.text, position: r.position, visible: r.visible === 1 });
+type TestimonialRow = { id: number; name: string; text: string; rating: number | null; position: number; visible: number };
+const toTestimonial = (r: TestimonialRow): Testimonial => ({ id: r.id, name: r.name, text: r.text, rating: r.rating, position: r.position, visible: r.visible === 1 });
 const MAX_TESTIMONIALS = 30;
+/** The stars the customer gave on Google: 1 to 5, or null for none shown. */
+const rating = nullable(int(1, 5));
 
 export async function listTestimonials(c: Ctx): Promise<{ items: Testimonial[] }> {
-  const { results } = await c.env.DB.prepare("SELECT id, name, text, position, visible FROM testimonials ORDER BY position, id").all<TestimonialRow>();
+  const { results } = await c.env.DB.prepare("SELECT id, name, text, rating, position, visible FROM testimonials ORDER BY position, id").all<TestimonialRow>();
   return { items: results.map(toTestimonial) };
 }
 
 async function oneTestimonial(c: Ctx, id: number): Promise<Testimonial> {
-  const row = await c.env.DB.prepare("SELECT id, name, text, position, visible FROM testimonials WHERE id = ?1").bind(id).first<TestimonialRow>();
+  const row = await c.env.DB.prepare("SELECT id, name, text, rating, position, visible FROM testimonials WHERE id = ?1").bind(id).first<TestimonialRow>();
   if (!row) throw fail(404, "NOT_FOUND", "That testimonial was not found.");
   return toTestimonial(row);
 }
 
 export async function createTestimonial(c: Ctx): Promise<Testimonial> {
-  const body = parse(await readJson(c.request), { name: text(80, 1), text: text(500, 1) }, ["name", "text"]);
+  const body = parse(await readJson(c.request), { name: text(80, 1), text: text(500, 1), rating }, ["name", "text"]);
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM testimonials").first<{ n: number }>();
   if ((count?.n ?? 0) >= MAX_TESTIMONIALS) throw fail(409, "LIMIT", `Keep it to ${MAX_TESTIMONIALS} testimonials.`);
   const [res] = await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO testimonials (name, text, position) VALUES (?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM testimonials))").bind(body.name, body.text),
+    c.env.DB.prepare("INSERT INTO testimonials (name, text, rating, position) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(position), 0) + 1 FROM testimonials))").bind(body.name, body.text, body.rating ?? null),
     bumpVersion(c),
   ]);
   audit(c, "testimonial.create", "testimonial", res.meta.last_row_id);
@@ -157,10 +159,11 @@ export async function createTestimonial(c: Ctx): Promise<Testimonial> {
 
 export async function updateTestimonial(c: Ctx): Promise<Testimonial> {
   const id = idParam(c.params[0]);
-  const body = parse(await readJson(c.request), { name: text(80, 1), text: text(500, 1), visible: bool });
+  const body = parse(await readJson(c.request), { name: text(80, 1), text: text(500, 1), rating, visible: bool });
   const sets: [string, unknown][] = [];
   if (body.name !== undefined) sets.push(["name", body.name]);
   if (body.text !== undefined) sets.push(["text", body.text]);
+  if (body.rating !== undefined) sets.push(["rating", body.rating]);
   if (body.visible !== undefined) sets.push(["visible", bit(body.visible)]);
   if (sets.length === 0) throw fail(400, "INVALID", "Nothing to change.");
   const [res] = await c.env.DB.batch([

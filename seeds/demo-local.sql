@@ -25,10 +25,10 @@ UPDATE categories SET image_key = 'demo/cat-carpets'    WHERE slug = 'carpets-ma
 UPDATE categories SET image_key = 'demo/cat-cushions'   WHERE slug = 'cushions';
 UPDATE categories SET image_key = 'demo/cat-wallpaper'  WHERE slug = 'wallpaper';
 
--- Testimonials: SAMPLE placeholders only, to show the layout. Real reviews
--- come from the client.
+-- Testimonials: SAMPLE placeholders only, to show the layout (stars included,
+-- migration 0018). Real reviews come from the client's Google listing.
 DELETE FROM testimonials;
-INSERT INTO testimonials (name, text, position) VALUES
-  ('Sample customer', 'Sample review. A real customer review from the client goes here.', 1),
-  ('Sample interior designer', 'Sample review. A real review from an interior designer goes here.', 2),
-  ('Sample customer', 'Sample review. A third real review goes here.', 3);
+INSERT INTO testimonials (name, text, rating, position) VALUES
+  ('Sample customer', 'Sample review. A real customer review from the client goes here.', 5, 1),
+  ('Sample interior designer', 'Sample review. A real review from an interior designer goes here.', 5, 2),
+  ('Sample customer', 'Sample review. A third real review goes here.', 4, 3);

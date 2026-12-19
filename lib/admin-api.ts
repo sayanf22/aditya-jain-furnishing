@@ -195,8 +195,8 @@ export type MediaAsset = {
 //   GET   /api/admin/site/settings                      -> SiteSettings
 //   PATCH /api/admin/site/settings                      Partial<SiteSettings> -> SiteSettings
 //   GET   /api/admin/testimonials                       -> { items: Testimonial[] }
-//   POST  /api/admin/testimonials                       { name, text } -> Testimonial
-//   PATCH /api/admin/testimonials/:id                   Partial<{ name; text; visible }> -> Testimonial
+//   POST  /api/admin/testimonials                       { name, text, rating?: 1-5 | null } -> Testimonial
+//   PATCH /api/admin/testimonials/:id                   Partial<{ name; text; rating; visible }> -> Testimonial
 //   DELETE /api/admin/testimonials/:id                  -> Ok
 //   POST  /api/admin/testimonials/reorder               { ids: number[] } -> Ok
 
@@ -298,7 +298,8 @@ export type SiteSettings = {
   gstin: string;
   instagramHandle: string;
 };
-export type Testimonial = { id: number; name: string; text: string; position: number; visible: boolean };
+/** A customer review from the showroom's Google listing. `rating`: the stars given there (1 to 5), or null for none shown. */
+export type Testimonial = { id: number; name: string; text: string; rating: number | null; position: number; visible: boolean };
 
 // -------------------------------------------------------------- enquiries
 //   GET    /api/admin/enquiries?filter=all|unread&limit=&cursor=  -> Page<Enquiry> & { unread: number }
@@ -370,5 +371,5 @@ export type ContentExport = {
   media: { key: string; widths: string; width: number; height: number; alt: string | null }[];
   site_images: { slot: string; media_key: string | null; alt: string | null }[];
   settings: { key: string; value: string }[];
-  testimonials: { id: number; name: string; text: string; position: number }[];
+  testimonials: { id: number; name: string; text: string; rating: number | null; position: number }[];
 };

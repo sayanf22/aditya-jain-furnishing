@@ -42,7 +42,7 @@ export async function handleExport(request: Request, env: AdminEnv, ip: string):
     db.prepare(`SELECT slot, media_key, alt FROM site_images WHERE slot IN (${SITE_IMAGE_SLOTS.map(() => "?").join(", ")})`).bind(...SITE_IMAGE_SLOTS.map((s) => s.slot)),
     // Only the public business details, so a future private setting can't leave through the export.
     db.prepare(`SELECT key, value FROM settings WHERE key IN (${PUBLIC_SETTINGS.map(() => "?").join(", ")})`).bind(...PUBLIC_SETTINGS),
-    db.prepare("SELECT id, name, text, position FROM testimonials WHERE visible = 1 ORDER BY position, id"),
+    db.prepare("SELECT id, name, text, rating, position FROM testimonials WHERE visible = 1 ORDER BY position, id"),
   ]);
 
   const payload: ContentExport = {

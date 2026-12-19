@@ -83,7 +83,7 @@ const SHAPES = {
   media: { key: isStr, widths: isStr, width: isInt, height: isInt, alt: orNull(isStr) },
   site_images: { slot: isStr, media_key: orNull(isStr), alt: orNull(isStr) },
   settings: { key: isStr, value: isStr },
-  testimonials: { id: isInt, name: isStr, text: isStr, position: isInt },
+  testimonials: { id: isInt, name: isStr, text: isStr, rating: orNull(isInt), position: isInt },
 };
 
 function validate(data) {
@@ -91,6 +91,8 @@ function validate(data) {
   must(isInt(data.version) && data.version >= 0, "version is missing");
   // "heading" is newer than some live Workers: an export without it means no headings yet.
   for (const table of ["categories", "subcategories"]) for (const row of Array.isArray(data[table]) ? data[table] : []) if (row && row.heading === undefined) row.heading = null;
+  // So is a review's star "rating" (migration 0018): an export without it means no stars.
+  for (const row of Array.isArray(data.testimonials) ? data.testimonials : []) if (row && row.rating === undefined) row.rating = null;
   for (const [table, shape] of Object.entries(SHAPES)) {
     must(Array.isArray(data[table]), `${table} is missing`);
     data[table].forEach((row, i) => {
@@ -236,7 +238,7 @@ function sqlFor(data) {
     sql.push(`${insert("settings", s, ["key", "value"])} ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
   }
   sql.push("DELETE FROM testimonials");
-  for (const t of data.testimonials) sql.push(insert("testimonials", { ...t, visible: 1 }, ["id", "name", "text", "position", "visible"]));
+  for (const t of data.testimonials) sql.push(insert("testimonials", { ...t, visible: 1 }, ["id", "name", "text", "rating", "position", "visible"]));
   return `${sql.join(";\n")};\n`;
 }
 

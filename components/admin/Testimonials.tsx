@@ -8,7 +8,7 @@ import { movedIds } from "./catalogue-utils";
 import { FlipList } from "./FlipList";
 import { useResource } from "./hooks";
 import { IconDown, IconPlus, IconTrash, IconUp } from "./icons";
-import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Field, IconButton, Loading, SaveActions, Sheet, TextArea, TextInput, cx, useToast } from "./ui";
+import { Badge, Button, ConfirmDialog, Empty, ErrorNote, Field, IconButton, Loading, SaveActions, Segmented, Sheet, TextArea, TextInput, cx, useToast } from "./ui";
 
 type Editing = { type: "new" } | { type: "edit"; item: Testimonial };
 
@@ -72,13 +72,18 @@ export function Testimonials() {
         <Empty title="No reviews yet">Add what customers say about you.</Empty>
       ) : (
         <>
+        {/* components/home/Testimonials.tsx shows the first SHOWN (3). */}
+        <p className="a-field__note">The home page shows the first 3 reviews that are not hidden, in this order.</p>
         <div className="a-card a-card--flush">
           <FlipList className="a-list a-tree" order={ids.join(",")}>
             {items.map((item, index) => (
               <li key={item.id} data-flip={item.id} className={cx("a-row a-row--review", !item.visible && "is-hidden")}>
                 <button type="button" className="a-row__main" onClick={() => setEditing({ type: "edit", item })} disabled={dirty}>
                   <span className="a-row__text">
-                    <span className="a-row__name">{item.name}</span>
+                    <span className="a-row__name">
+                      {item.name}
+                      {item.rating ? <span aria-label={`${item.rating} stars`}> · {"★".repeat(item.rating)}</span> : null}
+                    </span>
                     <span className="a-row__quote">{item.text}</span>
                     {!item.visible && <Badge>Hidden</Badge>}
                   </span>
@@ -133,20 +138,29 @@ export function Testimonials() {
   );
 }
 
+// The stars picker: "None" or 1 to 5, as the customer gave on Google.
+type Stars = "none" | "1" | "2" | "3" | "4" | "5";
+const STARS: { value: Stars; label: string }[] = [
+  { value: "none", label: "None" },
+  ...(["1", "2", "3", "4", "5"] as const).map((n) => ({ value: n, label: `${n} ★` })),
+];
+
 function ReviewEditor({ item, onClose, onSaved, onDelete }: { item: Testimonial | null; onClose: () => void; onSaved: () => void; onDelete: (item: Testimonial) => void }) {
   const toast = useToast();
   const [name, setName] = useState(item?.name ?? "");
   const [text, setText] = useState(item?.text ?? "");
+  const savedStars: Stars = item?.rating ? (String(item.rating) as Stars) : "none";
+  const [stars, setStars] = useState<Stars>(savedStars);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const dirty = name !== (item?.name ?? "") || text !== (item?.text ?? "");
+  const dirty = name !== (item?.name ?? "") || text !== (item?.text ?? "") || stars !== savedStars;
   const fieldError = (field: string) => (failure?.field === field ? failure.message : null);
 
   async function save() {
     setSaving(true);
     setFailure(null);
     try {
-      const body = { name: name.trim(), text: text.trim() };
+      const body = { name: name.trim(), text: text.trim(), rating: stars === "none" ? null : Number(stars) };
       if (item) await api.patch(`/testimonials/${item.id}`, body);
       else await api.post("/testimonials", body);
       toast(item ? "Saved" : "Review added");
@@ -170,10 +184,23 @@ function ReviewEditor({ item, onClose, onSaved, onDelete }: { item: Testimonial 
       error={failure && !failure.field ? failure.message : null}
     >
       <div className="a-stack">
-        <Field label="Name" error={fieldError("name")}>
+        <Field label="Name" error={fieldError("name")} hint="As it shows on your Google listing">
+
           <TextInput value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus={!item} />
         </Field>
-        <Field label="Review" error={fieldError("text")} hint={`${text.length} / 500`}>
+        {/* Not a Field: a <label> round buttons would click the first one when its text is clicked. */}
+        <div className={cx("a-field", fieldError("rating") && "a-field--error")}>
+          <span className="a-field__label">Stars on Google</span>
+          <Segmented label="Stars on Google" value={stars} options={STARS} onChange={setStars} />
+          {fieldError("rating") ? (
+            <span className="a-field__note a-field__note--error" role="alert">
+              {fieldError("rating")}
+            </span>
+          ) : (
+            <span className="a-field__note">The stars the customer gave. None shows no stars.</span>
+          )}
+        </div>
+        <Field label="Review" error={fieldError("text")} hint={`The customer's own words, as on Google · ${text.length} / 500`}>
           <TextArea value={text} onChange={(event) => setText(event.target.value)} maxLength={500} rows={5} />
         </Field>
         {item && (

@@ -1,16 +1,15 @@
 // Reads the site content from D1. Pages call these during `next build`
 // (they are pre-rendered), so visitors never wait on the database.
 // Collections come from lib/catalogue.ts, the single place that reads them.
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { isReplaceableSlot } from "./admin-api";
 import { SITE_IMAGES_SQL, getCatalogue, getMediaIndex, sitePhotoValue, type SiteImageRow } from "./catalogue";
+import { cfEnv } from "./cf-env";
 import type { ContactInfo } from "./contact";
 import { livePlace, sourceFor } from "./live-images";
 import { imageSource, type ImageSource } from "./media";
 
 async function db() {
-  const { env } = await getCloudflareContext({ async: true });
-  return env.DB;
+  return (await cfEnv()).DB;
 }
 
 export type Subcategory = { id: number; slug: string; name: string; href: string };
@@ -46,7 +45,8 @@ export type RoomElement = {
   categorySlug: string | null;
   options: RoomOption[];
 };
-export type Testimonial = { id: number; name: string; text: string };
+/** A customer review from the showroom's Google listing; `rating` is the stars given there, or null. */
+export type Testimonial = { id: number; name: string; text: string; rating: number | null };
 
 export type HomeContent = {
   contact: ContactInfo;
@@ -215,7 +215,7 @@ export async function getHomeContent(): Promise<HomeContent> {
       `SELECT id, element_id, name, description, texture_key, tile, colour
        FROM room_options WHERE visible = 1 ORDER BY position, id`,
     ),
-    database.prepare("SELECT id, name, text FROM testimonials WHERE visible = 1 ORDER BY position, id"),
+    database.prepare("SELECT id, name, text, rating FROM testimonials WHERE visible = 1 ORDER BY position, id"),
   ]);
 
   const optionRows = options.results as {

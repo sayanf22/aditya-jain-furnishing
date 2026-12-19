@@ -1,8 +1,8 @@
 // Home page, in the order set by the revised agreement (§02):
 // 01 Hero · 02 Main categories · 03 Interactive home décor, as one
 // interactive room (13 Nov 2026: the client asked for the "Our looks"
-// Watch & Buy section to be merged into it) · 04 Customer testimonials ·
-// 05 Quick enquiry (with the enquiry form).
+// Watch & Buy section to be merged into it) · 04 Reviews (from the Google
+// listing, with "Rate us on Google") · 05 Quick enquiry (with the enquiry form).
 // Pre-rendered at build time from D1, so a visit doesn't render anything on
 // the Worker.
 import { Suspense } from "react";

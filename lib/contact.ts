@@ -40,6 +40,16 @@ export function instagramLink(info: ContactInfo): string | null {
 /** The showroom's own Google Business listing: directions, photos and Google reviews. */
 export const GOOGLE_LISTING_URL = "https://maps.app.goo.gl/kvrzmJNvyC4ECi1L9";
 
+/**
+ * The listing's Google Place ID. Worked out from the listing's Maps feature id
+ * (0x390d031c78a50ed7:0x3e7e31e0800b16d8); `maps/place/?q=place_id:` with it opens "Delta furnishings"
+ * at the showroom (checked 19 Dec 2026).
+ */
+const GOOGLE_PLACE_ID = "ChIJ1w6leBwDDTkR2BYLgOAxfj4";
+
+/** "Rate us on Google": Google's own review box for the listing (the visitor signs in to Google to post). */
+export const GOOGLE_REVIEW_URL = `https://search.google.com/local/writereview?placeid=${GOOGLE_PLACE_ID}`;
+
 /** Showroom position (from the Google listing), used for the embedded map. */
 export const SHOWROOM_LAT = 28.647461;
 export const SHOWROOM_LNG = 77.142804;
