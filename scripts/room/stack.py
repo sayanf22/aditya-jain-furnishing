@@ -98,6 +98,7 @@ HEM_PTS = {"left": [(15, 586.7), (40, 586.7), (133, 581.95), (447, 578.95)],
            "right": [(15, 1088.6), (66, 1088.7), (132, 1093.0), (225, 1095.1), (365, 1098.2), (447, 1099.5)]}
 HEM_LINE = {s: (lambda p: (lambda y: float(np.interp(y, [q[0] for q in p], [q[1] for q in p]))))(p) for s, p in HEM_PTS.items()}
 HEM_TOP = 42  # under the rings: the add strip starts here
+HEM_RAMP_TOP = 36  # from just under the rod (FEAT-005: above HEM_TOP the guided alpha left a 1-2 px step at the heading's top corner)
 HEM_RAMP = 1.6  # px: alpha across the outer edges is a linear ramp this wide (10-90% over 1.3 px, as the photo's edge)
 
 
@@ -420,7 +421,7 @@ gy, gx = np.mgrid[0:H, 0:W].astype(np.float32) + 0.5
 for side, zone in (("left", gx < 600), ("right", gx > 1075)):
     e = np.interp(gy[:, 0], [q[0] for q in HEM_PTS[side]], [q[1] for q in HEM_PTS[side]]).astype(np.float32)[:, None]
     sd = (gx - e) if side == "left" else (e - gx)  # + into the curtain
-    sel = band & (front == IDX["curtains"]) & (back == IDX["wall"]) & zone & (gy >= HEM_TOP) & (gy <= 447) & (np.abs(sd) <= 3)
+    sel = band & (front == IDX["curtains"]) & (back == IDX["wall"]) & zone & (gy >= HEM_RAMP_TOP) & (gy <= 447) & (np.abs(sd) <= 3)
     alpha[sel] = np.clip(0.5 + sd / HEM_RAMP, 0, 1)[sel]
     print(f"curtains {side} outer edge: {int(sel.sum())} band px with alpha from the fitted edge")
 # The rod's top and bottom edges and the blind's top: alpha is the pixel's coverage of the fitted line (a 1 px ramp,
