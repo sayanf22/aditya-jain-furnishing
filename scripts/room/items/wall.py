@@ -23,6 +23,13 @@ ENCODE_LOOK = {"palms-green": {"quality": 99, "smartSubsample": True}}
 # lightness towards the client's paper in this room's light, keeping the model's pattern and lightness. floral-gold:
 # the gold heads came out yellower and richer than the client's (b +8 on the lightest third, the charcoal ground +4).
 MATCH = {"palms-green": 0.85, "floral-gold": 0.85}
+# deghost-wall.py: the plain strip under the sill is smoothed along its rows for these looks, whose raws drew faint
+# ghosts of the back cushions' tops in it (room-fix, 20 Dec).
+APRON_CLEAN = ["texture-silver", "floral-gold"]
+# deghost-wall.py: wall boxes (photo px) refilled from the wallpaper beside them, per look. texture-greige: the raw drew
+# the left back cushion's top corner up to 7 px wider (photo x 506-512 at y 465, narrowing to the sofa at y 489), a
+# peach wedge on the grey paper beside every cushion look; the ghost test leaves it as a closed strip (room-fix, 20 Dec).
+REFILL = {"texture-greige": [(503, 459, 524, 492)]}
 SWATCH = (1420, 120, 1560, 260)  # right of the lamp, high up
 # Columns left and right of the curtains; rows across the sofa's shadow on the wall.
 PROFILE = {"cols": [(0, 0, 548, 630), (1126, 0, 1672, 630)], "rows": [(447, 380, 1218, 440)]}

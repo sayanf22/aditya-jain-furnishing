@@ -39,6 +39,9 @@ MOVING = ["rod-body", "finial-left", "finial-right", "plant", "left-table", "lam
 FINIAL_X = (600, 1066)  # photo x: the rod body lies between
 FINIAL_W, FINIAL_SIGMA, FINIAL_RING, FINIAL_RING_PRINT, FINIAL_CLEAR = 20.0, 6.0, 12.0, 6.0, 15.0
 PRINT_AS_OBJECT = [(1222, 586, 1240, 635)]  # photo px: the print's stem by the right table, which the raws draw as a leg
+# photo px: every raw drew the right back cushion's corner 3-6 px past the stack's cushion (x 1152-1160, y 464-470), a
+# peach or white nib beside each cushion look's corner (room-fix, 20 Dec). Refilled as wall, like the stem.
+CUSHION_TIP = [(1150, 463, 1161, 471)]
 model = f"{OUT}/raw-{look}-model.png"
 digest = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
 prev = json.load(open(f"{OUT}/deghost-{look}.json")) if os.path.exists(f"{OUT}/deghost-{look}.json") else {}
@@ -229,7 +232,8 @@ ghost |= ring
 far_f = np.ones((H, W), bool)
 for nm in ("finial-left", "finial-right"):
     far_f &= cv2.distanceTransform((~part(nm)).astype(np.uint8), cv2.DIST_L2, 5) > FINIAL_CLEAR * W / PW
-for x0, y0, x1, y1 in PRINT_AS_OBJECT:
+# Per look, REFILL in items/wall.py: boxes of wall where the raw drew an object wider than the photo has it.
+for x0, y0, x1, y1 in PRINT_AS_OBJECT + CUSHION_TIP + getattr(ll.config("wall"), "REFILL", {}).get(look, []):
     ghost[round(y0 * H / PH):round(y1 * H / PH), round(x0 * W / PW):round(x1 * W / PW)] |= wall[round(y0 * H / PH):round(y1 * H / PH), round(x0 * W / PW):round(x1 * W / PW)]
 known = wall & ~ghost
 low = cv2.inpaint(warped.clip(0, 255).astype(np.uint8), (~known).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
@@ -250,6 +254,26 @@ soft = cv2.GaussianBlur(ghost.astype(np.float32), (0, 0), 0.8)
 soft = np.maximum(soft, np.minimum(1, 1.6 * cv2.GaussianBlur(ring.astype(np.float32), (0, 0), 2.5)))  # the rings fade out over ~4 px
 soft = soft[..., None] * (wall | ring)[..., None]
 out = warped * (1 - soft) + fill * soft
+
+# 2b. The plain strip under the sill (opt-in per look, APRON_CLEAN in items/wall.py). Between the curtains, under the
+# sill and above the sofa's back, every raw keeps a plain strip; texture-silver and floral-gold drew faint ghosts of the
+# back cushions' tops in it (dashes 5-15 photo px wide, 3-8 px above the sofa), which no wallpaper beside it can refill.
+# Per row, each wall pixel of the strip takes the median of the strip's wall pixels within APRON_HALF photo px, plus
+# the raw's own grain (+-2); the strip's light from top to bottom stays the raw's.
+APRON, APRON_HALF = (722, 427, 956, 446), 20  # photo px
+if look in getattr(ll.config("wall"), "APRON_CLEAN", []):
+    ax0, ay0, ax1, ay1 = round(APRON[0] * W / PW), round(APRON[1] * H / PH), round(APRON[2] * W / PW), round(APRON[3] * H / PH)
+    az, sub = wall[ay0:ay1, ax0:ax1], out[ay0:ay1, ax0:ax1].copy()
+    half = round(APRON_HALF * W / PW)
+    med = sub.copy()
+    for yy in range(sub.shape[0]):
+        for xx in range(sub.shape[1]):
+            m = az[yy, max(0, xx - half):xx + half + 1]
+            if az[yy, xx] and m.any():
+                med[yy, xx] = np.median(sub[yy, max(0, xx - half):xx + half + 1][m], 0)
+    grain = np.clip(sub - cv2.GaussianBlur(sub, (0, 0), 1.0), -2, 2)
+    out[ay0:ay1, ax0:ax1] = np.where(az[..., None], med + grain, sub)
+    print(f"wall {look}: strip under the sill smoothed, max change {np.abs(out[ay0:ay1, ax0:ax1] - sub).max():.0f}")
 
 # 3. Colour match (opt-in per look, MATCH = {look: strength} in items/wall.py), for a look whose model raws keep
 # drawing a colour the client's paper does not have (palms-green: golden fronds in all five requests, b +10 to +16

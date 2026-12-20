@@ -119,6 +119,30 @@ HEM = {s: hem_polys(s) for s in ("left", "right")}
 SOFA = [(537, 460), (538, 450), (542, 445), (550, 443), (650, 442), (750, 442), (825, 443), (832, 446), (836, 451), (840, 446), (847, 443), (950, 442), (1050, 442),
         (1122, 443), (1128, 446), (1131, 452), (1132, 470), (1133, 500), (1180, 501), (1206, 504), (1214, 509), (1218, 517), (1219, 560), (1219, 640), (1218, 672),
         (1214, 679), (1205, 681), (500, 681), (460, 681), (452, 679), (448, 672), (447.5, 640), (447.5, 530), (449, 518), (454, 511), (463, 506), (480, 502), (510, 500), (536, 500)]
+# Each arm's top runs back to the throw cushion as a light grey strip (B - R about -35 against the print's -90 to -160)
+# above the traced arm line, which the trace and GrabCut left as wall: every sofa look kept the old grey strip there,
+# and the wallpaper raws repainted it as a ragged white patch (room-fix, 20 Dec). The strips' tops are the per-column
+# midpoint crossings of B - R (left -62, right -50); the cushions, painted later, keep their own edge. Left of x 513 a
+# dark line of the paper (a leaf's edge, B - R near 0) lies on the arm's top and reads as arm on B - R, so the top
+# there is the rise of luminance from that line (about 40) to the strip (about 145), at 100.
+ARM_BACKS = [[(491, 497.2), (493, 496.2), (495, 495.55), (497, 494.8), (499, 494.1), (501, 493.4), (503, 492.55), (505, 491.7), (507, 491.0),
+              (509, 490.55), (511, 489.85), (513, 489.6), (516, 489.6), (519, 489.8), (522, 490.8), (524.5, 494), (526, 497), (527.5, 501),
+              (527.5, 503), (491, 503)],
+             [(1140, 494.9), (1146, 494.9), (1150, 493.6), (1154, 493.1), (1158, 493.1), (1162, 493.7), (1166, 494.1), (1170, 494.95), (1174, 496.4),
+              (1178, 497.7), (1182, 499.7), (1186, 501.5), (1189, 503), (1189, 505), (1140, 505)]]
+# The sill's left end beside the left curtain (x 720-725, y 404-428: white frame, luminance 250, with the curtain's
+# shadow line at x 720): GrabCut gave it to the wall, and every wallpaper look painted it a cold blue-white sliver.
+SILL_LEFT = [(719.5, 403.5), (726, 403.5), (726, 428), (719.5, 428)]
+# Left of the sofa's back corner, above the left throw cushion's tip, the paper's brown branch (B - R -90 to -125)
+# and its peach ground (luminance 160-195, B - R -78 to -103) reach the corner: GrabCut gave 2-3 px of the branch to
+# the sofa (whose grey is B - R -30 to -45; its edge is x 537 above and below), and the cushion mask rose 7 px into the
+# peach (the cushion's top is y 465 here, B - R -55 to -63), so every wallpaper look kept a peach and brown notch at
+# the corner (room-fix, 20 Dec). Both stay wall. Above the corner GrabCut gave the sofa a bud of the print and its
+# dark stem (luminance 175-225 and 10-30, B - R -65 to -100, over the sofa's top at y 442), which stayed on the corner
+# as a gold speck over every wallpaper; it stays wall too, with the bud's base on the sofa's top row at x 542-545
+# (luminance 165-205 against the row's 135-175), which the sofa's edge kept as a peach dot.
+BRANCH_TIP = [(529, 452), (536.5, 452), (536.5, 464.5), (529, 464.5)]
+BUD = [(542, 439), (548.5, 439), (548.5, 441.5), (545.5, 441.5), (545.5, 442.5), (542, 442.5)]
 RUG = [(250, 681.5), (1421, 681.5), (1666, 902), (1664, 911.5), (8, 911.5), (5, 902)]
 FLOWERS = [(752, 615), (756, 603), (765, 594), (777, 586), (790, 580), (805, 579), (818, 581), (832, 587), (845, 594), (856, 603), (864, 614), (866, 624), (862, 634), (852, 643),
            (843, 648), (846, 660), (845, 675), (840, 688), (832, 697), (815, 700), (795, 699), (781, 692), (774, 680), (772, 665), (776, 652), (770, 647), (760, 640), (754, 630)]
@@ -159,13 +183,14 @@ PARTS = {
     # to the skirting's lip: row 634 is about 15% skirting); GrabCut wanders into the print there, so no GrabCut.
     "back": [{"name": "skirting", "nogc": True, "polys": [[(0, SKIRT_TOP + 1), (1672, SKIRT_TOP + 1), (1672, 663.5), (0, 663.5)]]},
              {"name": "window", "polys": [[(719, 73), (957, 73), (957, 428), (719, 428)]],
-              "clip": [[(700, BLIND_TOP), (980, BLIND_TOP), (980, 440), (700, 440)]], "add": [[(719, BLIND_TOP), (957, BLIND_TOP), (957, 80), (719, 80)]]}],
+              "clip": [[(700, BLIND_TOP), (980, BLIND_TOP), (980, 440), (700, 440)]], "add": [[(719, BLIND_TOP), (957, BLIND_TOP), (957, 80), (719, 80)]]},
+             {"name": "sill-left", "nogc": True, "polys": [SILL_LEFT]}],
     "rug": [{"name": "rug", "polys": [RUG]}],
     # Each panel's outer edge is the fitted line HEM_PTS from the heading's top to the hem (GrabCut bulged the left one
     # 5-6 px into the print's flowers at y 175-210 and 280-330, and stopped the right one 5-6 px inside its hem below y 355).
     "curtains": [{"name": "left", "polys": [CURTAINS["left"]], "clip": [HEM["left"][0]], "add": [HEM["left"][1]]},
                  {"name": "right", "polys": [CURTAINS["right"]], "clip": [HEM["right"][0]], "add": [HEM["right"][1]]}],
-    "sofa": [{"name": "sofa", "polys": [SOFA]}],
+    "sofa": [{"name": "sofa", "polys": [SOFA], "exclude": [BRANCH_TIP, BUD]}, {"name": "sofa-arm-backs", "nogc": True, "polys": ARM_BACKS}],
     "ottoman": [{"name": "ottoman", "polys": [ottoman()], "exclude": [OTTOMAN_CORNER]}],
     "front": [
         # The rod, rings and finials are black on a light ground: the cut is narrowed to the pixels darker than
@@ -346,12 +371,17 @@ L2[: round(649 * S)] = IDX["wall"]
 for name, _ in DEPTH:
     if name == "cushions":
         cm = cv2.resize(cv2.imread(CUSHION_MASK, cv2.IMREAD_GRAYSCALE), (W * S, H * S), interpolation=cv2.INTER_LINEAR) > 127
+        cm &= ~fill_polys([BRANCH_TIP], (0, 0, W, H))
         L2[cm] = IDX["cushions"]
     elif name in PARTS:
         print(name)
         for part in PARTS[name]:
             if cached is not None and part["name"] not in redo:
                 mask = np.unpackbits(np.load(f"{CHECK}/part-{part['name']}.npy"))[: H * S * W * S].reshape(H * S, W * S) > 0
+                if part.get("exclude"):
+                    # An exclude added after the cut applies to the kept cut too: re-cutting a GrabCut part on its own
+                    # does not reproduce its earlier cut (the sofa's moved 883 px at 2x, room-fix 20 Dec).
+                    mask &= ~fill_polys(part["exclude"], (0, 0, W, H))
             else:
                 mask = cut_part(part)
                 np.save(f"{CHECK}/part-{part['name']}.npy", np.packbits(mask))
