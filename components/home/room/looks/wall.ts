@@ -10,5 +10,5 @@ export const LOOKS: { key: string; name: string; full?: string }[] = [
   { key: "marble-cream", name: "Grey-white marble", full: "Pale grey-white onyx marble" },
   { key: "tropical-sage", name: "Sage tropical", full: "Sage palms with golden blossoms" },
   { key: "texture-silver", name: "Silver bark texture", full: "Pale silver-grey bark texture" },
-  { key: "floral-gold", name: "Champagne floral", full: "Champagne flowers on charcoal" },
+  { key: "floral-gold", name: "Champagne on charcoal", full: "Champagne flowers on charcoal" },
 ];
