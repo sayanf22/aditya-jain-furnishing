@@ -80,6 +80,9 @@ const isSlug = (id: string): id is Slug => (SLUGS as string[]).includes(id);
 // The client's photo as it is (with its peach curtains) is the room; every other look is a layer over it.
 const photoFile = (w: number) => `/demo/room/curtains-peach-${w}.webp`;
 const photoSet = WIDTHS.map((w) => `${photoFile(w)} ${w}w`).join(", ");
+// A file asked for again after it failed carries ?r=<attempt>, so a failed answer kept by the browser or a
+// server's file list is never reused (the file itself is the same).
+const bust = (url: string, attempt: number) => (attempt > 0 ? `${url}?r=${attempt}` : url);
 const layerFile = (slug: Slug, key: string, w: number) => `/demo/room/${slug}/${key}-${w}.webp`;
 const swatchFile = (slug: Slug, key: string) => `/demo/room/${slug}/${key}-swatch.webp`;
 const edgeFile = (id: string, w: number) => `/demo/room/edges/${id}-${w}.webp`;
@@ -301,6 +304,17 @@ export function RoomStudio({ room, whatsappBase }: Props) {
     if (n >= RETRIES) dispatch({ type: "ready", id });
     else window.setTimeout(() => dispatch({ type: "retry", id }), 500 * (n + 1));
   };
+  // A swatch that fails to load is asked for again (a little later each time, three times), so a dropped
+  // connection never leaves an empty circle in the list.
+  const retrySwatch = (img: HTMLImageElement) => {
+    const n = Number(img.dataset.retry ?? 0);
+    if (n >= RETRIES) return;
+    img.dataset.retry = String(n + 1);
+    const plain = img.src.split("?")[0];
+    window.setTimeout(() => {
+      img.src = bust(plain, n + 1);
+    }, 700 * (n + 1));
+  };
   // A pick that is still waiting for its files after WAIT_MS is shown anyway.
   useEffect(() => {
     const timers = SLUGS.filter((k) => s.pending[k] !== null).map((k) => {
@@ -388,8 +402,8 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         key={`${o.id}-${s.retry[`edge:${o.id}`] ?? 0}`}
-                        src={edgeFile(o.id, PW)}
-                        srcSet={setOf((x) => edgeFile(o.id, x), o.edge)}
+                        src={bust(edgeFile(o.id, PW), s.retry[`edge:${o.id}`] ?? 0)}
+                        srcSet={setOf((x) => bust(edgeFile(o.id, x), s.retry[`edge:${o.id}`] ?? 0), o.edge)}
                         sizes={sizes(w / PW)}
                         alt=""
                         aria-hidden="true"
@@ -421,8 +435,8 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         key={`${el.slug}-${l.key}-${s.retry[layerId(el.slug, j)] ?? 0}`}
-                        src={layerFile(el.slug, l.key, PW)}
-                        srcSet={setOf((x) => layerFile(el.slug, l.key, x), el.box)}
+                        src={bust(layerFile(el.slug, l.key, PW), s.retry[layerId(el.slug, j)] ?? 0)}
+                        srcSet={setOf((x) => bust(layerFile(el.slug, l.key, x), s.retry[layerId(el.slug, j)] ?? 0), el.box)}
                         sizes={sizes(w / PW)}
                         alt=""
                         aria-hidden="true"
@@ -586,7 +600,7 @@ export function RoomStudio({ room, whatsappBase }: Props) {
                               >
                                 {swatches ? (
                                   // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={swatchFile(el.slug, l.key)} alt="" width={56} height={56} loading="lazy" decoding="async" className="block aspect-square h-auto w-14 max-w-full rounded-full object-cover" />
+                                  <img src={swatchFile(el.slug, l.key)} alt="" width={56} height={56} loading="lazy" decoding="async" onError={(e) => retrySwatch(e.currentTarget)} className="block aspect-square h-auto w-14 max-w-full rounded-full object-cover" />
                                 ) : (
                                   // Same size as the swatch, so the panel's height never changes.
                                   <span aria-hidden="true" className="block aspect-square h-auto w-14 max-w-full rounded-full" />
