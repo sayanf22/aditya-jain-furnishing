@@ -1,8 +1,9 @@
 // Sends the sign-in code email. Provider: Resend (https://resend.com/docs/api-reference/emails/send-email).
 //   POST https://api.resend.com/emails   Authorization: Bearer <RESEND_API_KEY>
 //   body { from, to: [address], subject, text, html }
-// Free plan: 100 emails a day, 3,000 a month, 10 requests a second. Without a verified
-// domain Resend only delivers from onboarding@resend.dev to the account owner's own address.
+// Free plan: 100 emails a day, 3,000 a month, 10 requests a second. The sender is on
+// deltafurnishings.com, which is verified in Resend; from Resend's test sender (onboarding@resend.dev)
+// mail would only reach the account owner's own address.
 // Local development only: when NEXTJS_ENV is "development" and DEV_EMAIL_STUB points at a
 // loopback address, the mail goes to worker/dev/email-stub.mjs instead and no key is needed.
 import type { AdminEnv } from "./env";
@@ -10,7 +11,7 @@ import type { AdminEnv } from "./env";
 /** What sending needs from the environment (the dashboard's and the enquiry form's both have it). */
 type MailEnv = Pick<AdminEnv, "RESEND_API_KEY" | "RESEND_FROM" | "NEXTJS_ENV" | "DEV_EMAIL_STUB">;
 
-const DEFAULT_FROM = "Delta Furnishings <onboarding@resend.dev>";
+const DEFAULT_FROM = "Delta Furnishings <noreply@deltafurnishings.com>";
 
 /** The loopback address of the local stub, or null when it must not be used (anything but local development). */
 function stubUrl(env: MailEnv): string | null {

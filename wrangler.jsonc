@@ -79,9 +79,10 @@
     }
   ],
   // Plain settings (not secrets). RESEND_API_KEY is a secret and is set outside git.
-  // Without a verified domain Resend only sends from onboarding@resend.dev to the account owner's own address.
+  // deltafurnishings.com is verified in Resend (21 Dec 2026), so mail can go to any address from this sender.
+  // (Before that, Resend only sent from onboarding@resend.dev to the account owner's own address.)
   "vars": {
-    "RESEND_FROM": "Delta Furnishings <onboarding@resend.dev>"
+    "RESEND_FROM": "Delta Furnishings <noreply@deltafurnishings.com>"
   },
   // Publishes saved dashboard changes by itself a few minutes after editing stops (worker/index.ts).
   "triggers": { "crons": ["*/3 * * * *"] },

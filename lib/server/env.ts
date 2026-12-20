@@ -18,7 +18,7 @@ export type AdminEnv = {
   DEPLOY_HOOK_URL?: string;
   /** Resend API key (Worker secret). Without it, email codes are off and password sign-in is unaffected. */
   RESEND_API_KEY?: string;
-  /** Sender, e.g. "Delta Furnishings <onboarding@resend.dev>". A verified domain is needed to send from your own address. */
+  /** Sender, e.g. "Delta Furnishings <noreply@deltafurnishings.com>" (the domain must be verified in Resend). */
   RESEND_FROM?: string;
   /** The only email address that may own the dashboard (Worker secret). Unset: any address may run the first-time setup. */
   ADMIN_EMAIL?: string;
